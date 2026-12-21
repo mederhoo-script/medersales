@@ -9,6 +9,13 @@ type Business={id:string;name:string;currency_code:string};
 type Product={id:string;name:string;barcode:string|null;sku:string|null;purchase_price:number;selling_price:number;stock_quantity:number;low_stock_threshold:number;unit:string};
 type Sale={id:string;receipt_number:string;total:number;payment_status:string;sold_at:string};
 const money=(n:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:2}).format(Number(n||0));
+function applyPending(products:Product[],sales:Sale[],ops:LocalOperation[]){
+ const quantities=new Map<string,number>();
+ for(const op of ops){if(op.type!=="sale")continue;const items=(op.payload.items||[]) as Array<{product_id:string;quantity:number;unit_price:number}>;for(const item of items)quantities.set(item.product_id,(quantities.get(item.product_id)||0)+Number(item.quantity||0));}
+ const adjusted=products.map(product=>{const sold=quantities.get(product.id)||0;return sold?{...product,stock_quantity:Math.max(0,Number(product.stock_quantity)-sold)}:product;});
+ const pendingSales=ops.filter(op=>op.type==="sale").map(op=>{const items=(op.payload.items||[]) as Array<{quantity:number;unit_price:number}>;const total=Math.max(0,items.reduce((sum,item)=>sum+Number(item.quantity)*Number(item.unit_price),0)-Number(op.payload.discount||0));return {id:"offline-"+op.id,receipt_number:"PENDING-"+op.id.slice(0,6).toUpperCase(),total,payment_status:op.status==="conflict"?"sync conflict":"pending sync",sold_at:op.createdAt} as Sale;});
+ return {products:adjusted,sales:[...pendingSales,...sales]};
+}
 const nav=[["Overview",Home],["Sales",ShoppingBag],["Inventory",Package],["Expenses",Wallet],["Customers",Users],["Reports",ChartNoAxesCombined]] as const;
 
 export default function Page(){
@@ -38,12 +45,13 @@ export default function Page(){
    ]);
    if(pr.error)throw pr.error;if(sa.error)throw sa.error;
    const productRows=(pr.data||[]) as Product[];const saleRows=(sa.data||[]) as Sale[];
-   setProducts(productRows);setSales(saleRows);setPending(ops);
+   const visible=applyPending(productRows,saleRows,ops);
+   setProducts(visible.products);setSales(visible.sales);setPending(ops);
    await cacheValue("workspace:"+session.user.id,{business:b,products:productRows,sales:saleRows});
   }catch(e:any){
    if(typeof navigator!=="undefined"&&!navigator.onLine){
     const cached=await cacheValue<{business:Business;products:Product[];sales:Sale[]}>("workspace:"+session.user.id).catch(()=>undefined);
-    if(cached){setBusiness(cached.business);setProducts(cached.products);setSales(cached.sales);setPending(await getOperations(cached.business.id).catch(()=>[]));setNotice("Offline workspace loaded from this device.");}
+    if(cached){const ops=await getOperations(cached.business.id).catch(()=>[]);const visible=applyPending(cached.products,cached.sales,ops);setBusiness(cached.business);setProducts(visible.products);setSales(visible.sales);setPending(ops);setNotice("Offline workspace loaded from this device.");}
     else setError("This device has no saved workspace yet. Connect once to load your business data.");
    }else setError(e.message||"Could not load your workspace.");
   }
