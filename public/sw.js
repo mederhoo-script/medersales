@@ -1,1 +1,45 @@
-const CACHE="medersales-shell-v1";const SHELL=["/","/manifest.webmanifest","/icon.svg"];self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)));self.skipWaiting()});self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim()});self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET"||new URL(r.url).origin!==location.origin)return;if(r.mode==="navigate"){e.respondWith(fetch(r).then(res=>{const copy=res.clone();caches.open(CACHE).then(c=>c.put("/",copy));return res}).catch(async()=>await caches.match(r)||await caches.match("/")||new Response("You are offline. Reopen MederSales when connected at least once.",{headers:{"Content-Type":"text/plain"}})));return}e.respondWith(caches.match(r).then(hit=>hit||fetch(r).then(res=>{if(res.ok){const copy=res.clone();caches.open(CACHE).then(c=>c.put(r,copy))}return res})))})
+const CACHE = "medersales-shell-v2";
+const SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
+self.addEventListener("install", event => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
+  self.skipWaiting();
+});
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith("medersales-") && key !== CACHE).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  // Never cache authenticated API/RSC/data responses. Only app shell and immutable build assets.
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_next/data/")) return;
+  if (request.mode === "navigate") {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.ok) await (await caches.open(CACHE)).put("/", response.clone());
+        return response;
+      } catch {
+        return (await caches.match(request)) || (await caches.match("/")) ||
+          new Response("MederSales is offline. Open the app after reconnecting once to refresh it.", {
+            status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" }
+          });
+      }
+    })());
+    return;
+  }
+  if (url.pathname.startsWith("/_next/static/") || SHELL.includes(url.pathname)) {
+    event.respondWith((async () => {
+      const cached = await caches.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) await (await caches.open(CACHE)).put(request, response.clone());
+      return response;
+    })());
+  }
+});
