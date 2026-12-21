@@ -8,6 +8,7 @@ export function BarcodeScanner({ onDetected, onClose }: { onDetected: (value: st
   const videoRef = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(true);
+  const [photoLoading, setPhotoLoading] = useState(false);
 
   useEffect(() => {
     const reader = new BrowserMultiFormatReader();
@@ -34,6 +35,25 @@ export function BarcodeScanner({ onDetected, onClose }: { onDetected: (value: st
     };
   }, [onDetected]);
 
+  const readBarcodePhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setPhotoLoading(true);
+    setError("");
+    const imageUrl = URL.createObjectURL(file);
+    try {
+      const reader = new BrowserMultiFormatReader();
+      const result = await reader.decodeFromImageUrl(imageUrl);
+      onDetected(result.getText());
+    } catch {
+      setError("No barcode found in that photo. Try a clearer image or enter the barcode manually.");
+    } finally {
+      URL.revokeObjectURL(imageUrl);
+      setPhotoLoading(false);
+      event.target.value = "";
+    }
+  };
+
   return (
     <div className="scanner-backdrop" role="dialog" aria-modal="true" aria-label="Scan product barcode">
       <section className="scanner-card">
@@ -47,6 +67,11 @@ export function BarcodeScanner({ onDetected, onClose }: { onDetected: (value: st
         </div>
         {starting && <p className="scanner-status"><Camera size={15}/> Starting camera…</p>}
         {error && <p className="scanner-error">{error}</p>}
+        <label className="scanner-photo">
+          {photoLoading ? "Reading photo…" : "Take or upload a barcode photo"}
+          <input type="file" accept="image/*" capture="environment" onChange={readBarcodePhoto} disabled={photoLoading} />
+        </label>
+        <p className="scanner-hint">You can also enter the barcode manually if the label is unclear.</p>
         <p className="scanner-help">Hold the barcode steady inside the frame. Camera access requires HTTPS and permission.</p>
         <button type="button" className="secondary-button" onClick={onClose}>Enter barcode manually</button>
       </section>
