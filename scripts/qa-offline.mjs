@@ -302,6 +302,7 @@ try {
   const reportText = await page.locator("body").innerText();
   assert.match(reportText, /Recent gross profit[\s\S]*₦1,000/);
   assert.match(reportText, /Estimated net profit[\s\S]*-₦1,500/);
+  await openMobileTab(page, "Overview");
 
   // A genuine business conflict is retained for explicit manual review.
   await context.setOffline(true);
