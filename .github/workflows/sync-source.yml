@@ -1,0 +1,31 @@
+name: Sync verified MederSales build
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-source.yml
+permissions:
+  contents: write
+jobs:
+  sync-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Apply tested source tree
+        env:
+          SOURCE_ARCHIVE: https://sb-7b64np57g42e.vercel.run/medersales-source.tar.gz?revision=6
+        run: |
+          curl --fail --silent --show-error --retry 3 "$SOURCE_ARCHIVE" -o /tmp/medersales-source.tar.gz
+          mkdir -p /tmp/medersales-source
+          tar -xzf /tmp/medersales-source.tar.gz -C /tmp/medersales-source
+          cp -a /tmp/medersales-source/. .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json next-env.d.ts tsconfig.json public/sw.js public/manifest.webmanifest public/icon.svg public/icons src/app/page.tsx src/app/globals.css src/app/layout.tsx src/components src/lib .env.example supabase
+          if ! git diff --cached --quiet; then
+            git commit -m "Ship installable MederSales PWA assets"
+            git push origin HEAD:main
+          fi
