@@ -82,9 +82,12 @@ try {
     unit: "piece",
   };
   const sales = [];
+  const expenses = [];
   const seenOperations = new Map();
+  const expenseOperations = new Map();
   let rpcCalls = 0;
   let adjustmentCalls = 0;
+  let expenseCalls = 0;
   const adjustmentOperations = new Set();
   let failNext = false;
   let conflictMode = false;
@@ -117,8 +120,24 @@ try {
     }
     if (path.endsWith("/products") && method === "GET") return send([product]);
     if (path.endsWith("/sales") && method === "GET") return send(sales);
-    if (path.endsWith("/customers") || path.endsWith("/expenses") || path.endsWith("/suppliers")) {
-      return send([]);
+    if (path.endsWith("/expenses") && method === "GET") return send(expenses);
+    if (path.endsWith("/customers") || path.endsWith("/suppliers")) return send([]);
+
+    if (path.endsWith("/rpc/record_expense") && method === "POST") {
+      expenseCalls += 1;
+      const body = request.postDataJSON();
+      if (expenseOperations.has(body.p_client_operation_id)) return send(expenseOperations.get(body.p_client_operation_id));
+      const expense = {
+        id: "qa-expense-" + (expenses.length + 1),
+        title: body.p_title,
+        category: body.p_category,
+        amount: Number(body.p_amount),
+        spent_at: new Date().toISOString(),
+        payment_method: body.p_payment_method || "cash",
+      };
+      expenses.unshift(expense);
+      expenseOperations.set(body.p_client_operation_id, expense);
+      return send(expense);
     }
 
     if (path.endsWith("/rpc/adjust_stock") && method === "POST") {
@@ -209,6 +228,25 @@ try {
   assert.equal(adjustmentCalls, 1, "The offline stock adjustment should be submitted once.");
   assert.equal(product.stock_quantity, 14);
 
+  // Offline expenses persist locally and are posted exactly once on reconnect.
+  await context.setOffline(true);
+  await openMobileTab(page, "Expenses");
+  await page.getByRole("button", { name: "Record expense" }).click();
+  await page.getByLabel("Expense description").fill("Shop electricity");
+  await page.getByLabel("Amount (₦)").fill("2500");
+  await page.getByRole("button", { name: "Save expense" }).click();
+  await page.getByText(/Expense saved on this device/).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  await openMobileTab(page, "Expenses");
+  const expenseBody = await page.locator("body").innerText();
+  assert.match(expenseBody, /Shop electricity/);
+  assert.match(expenseBody, /2,500/);
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
+  assert.equal(expenseCalls, 1, "The offline expense should be submitted once.");
+  assert.equal(expenses.length, 1);
+
   // A temporary server failure keeps the sale queued and retries on app resume.
   await openMobileTab(page, "Overview");
   failNext = true;
@@ -240,7 +278,7 @@ try {
   assert.equal(rpcCalls, callsAtConflict + 1, "Manual retry should make one new attempt.");
   assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
 
-  console.log("MederSales offline sales, stock adjustments, reconnect, retry, and conflict QA passed.");
+  console.log("MederSales offline sales, stock adjustments, expenses, reconnect, retry, and conflict QA passed.");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
