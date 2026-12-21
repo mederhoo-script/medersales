@@ -50,6 +50,27 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
 
+  // Password recovery sends a non-enumerating reset request from the signed-out screen.
+  const authContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const authPage = await authContext.newPage();
+  let passwordResetRequest = null;
+  await authPage.route(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/**`, async (route) => {
+    if (route.request().url().includes("/recover")) {
+      passwordResetRequest = route.request().postDataJSON();
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  });
+  await authPage.goto(baseUrl, { waitUntil: "load" });
+  await authPage.getByRole("heading", { name: "Welcome back." }).waitFor();
+  await authPage.getByRole("button", { name: "Forgot password?" }).click();
+  await authPage.getByRole("heading", { name: "Reset your password." }).waitFor();
+  await authPage.getByLabel("Email address").fill("recovery-qa@medersales.test");
+  await authPage.getByRole("button", { name: "Send reset link" }).click();
+  await authPage.getByText(/If an account exists for that email/).waitFor();
+  assert.equal(passwordResetRequest?.email, "recovery-qa@medersales.test");
+  assert.equal(passwordResetRequest?.redirect_to, undefined, "Supabase reset redirect is passed in the URL, not the JSON body.");
+  await authContext.close();
+
   const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const businessId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   const productId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
