@@ -84,6 +84,8 @@ try {
   const sales = [];
   const seenOperations = new Map();
   let rpcCalls = 0;
+  let adjustmentCalls = 0;
+  const adjustmentOperations = new Set();
   let failNext = false;
   let conflictMode = false;
 
@@ -117,6 +119,16 @@ try {
     if (path.endsWith("/sales") && method === "GET") return send(sales);
     if (path.endsWith("/customers") || path.endsWith("/expenses") || path.endsWith("/suppliers")) {
       return send([]);
+    }
+
+    if (path.endsWith("/rpc/adjust_stock") && method === "POST") {
+      adjustmentCalls += 1;
+      const body = request.postDataJSON();
+      if (!adjustmentOperations.has(body.p_client_operation_id)) {
+        product.stock_quantity += Number(body.p_quantity_delta);
+        adjustmentOperations.add(body.p_client_operation_id);
+      }
+      return send(product);
     }
 
     if (path.endsWith("/rpc/record_sale_for_customer") && method === "POST") {
@@ -181,6 +193,22 @@ try {
   assert.equal(sales.length, 1);
   assert.equal(product.stock_quantity, 9);
 
+  // Offline inventory adjustments also survive reload and sync idempotently.
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Adjust stock" }).first().click();
+  await page.getByLabel("Quantity change").fill("5");
+  await page.getByLabel("Reason").fill("New delivery");
+  await page.getByRole("button", { name: "Save adjustment" }).click();
+  await page.getByText(/Stock adjustment saved on this device/).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  await openMobileTab(page, "Inventory");
+  assert.match(await page.locator("body").innerText(), /14 piece/);
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
+  assert.equal(adjustmentCalls, 1, "The offline stock adjustment should be submitted once.");
+  assert.equal(product.stock_quantity, 14);
+
   // A temporary server failure keeps the sale queued and retries on app resume.
   await openMobileTab(page, "Overview");
   failNext = true;
@@ -212,7 +240,7 @@ try {
   assert.equal(rpcCalls, callsAtConflict + 1, "Manual retry should make one new attempt.");
   assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
 
-  console.log("MederSales offline, reconnect, retry, and conflict QA passed.");
+  console.log("MederSales offline sales, stock adjustments, reconnect, retry, and conflict QA passed.");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
