@@ -182,6 +182,7 @@ try {
   assert.equal(product.stock_quantity, 9);
 
   // A temporary server failure keeps the sale queued and retries on app resume.
+  await openMobileTab(page, "Overview");
   failNext = true;
   await openSale(page);
   await page.getByText(/connection was interrupted/i).waitFor();
