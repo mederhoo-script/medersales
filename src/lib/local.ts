@@ -4,7 +4,7 @@ export function isRetryableSyncError(error: unknown): boolean {
   const status = typeof rawStatus === "number" ? rawStatus : null;
   if (status !== null && (status === 0 || status === 408 || status === 425 || status === 429 || status >= 500)) return true;
   const message = String(value?.message ?? "").toLowerCase();
-  return /failed to fetch|fetch failed|network error|network request failed|load failed|timeout|timed out|connection reset|internet disconnected|offline/.test(message);
+  return /failed to fetch|fetch failed|network error|network request failed|load failed|timeout|timed out|connection reset|internet disconnected|offline|temporar|service unavailable|upstream|bad gateway|gateway timeout|internal server error|rate limit|too many requests|server error|unavailable/.test(message);
 }
 
 export type LocalOperation = {
