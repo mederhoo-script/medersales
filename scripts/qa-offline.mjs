@@ -31,6 +31,8 @@ async function waitForServer() {
 async function openSale(page) {
   await page.getByRole("button", { name: "Record a sale" }).first().click();
   await page.getByRole("button", { name: "+" }).click();
+  await page.locator(".profit-total").getByText("Estimated gross profit").waitFor();
+  assert.match(await page.locator(".profit-total").innerText(), /500/);
   await page.getByRole("button", { name: "Complete sale" }).click();
 }
 
@@ -103,6 +105,7 @@ try {
     unit: "piece",
   };
   const sales = [];
+  const saleItems = [];
   const expenses = [];
   const seenOperations = new Map();
   const expenseOperations = new Map();
@@ -141,6 +144,7 @@ try {
     }
     if (path.endsWith("/products") && method === "GET") return send([product]);
     if (path.endsWith("/sales") && method === "GET") return send(sales);
+    if (path.endsWith("/sale_items") && method === "GET") return send(saleItems);
     if (path.endsWith("/expenses") && method === "GET") return send(expenses);
     if (path.endsWith("/customers") || path.endsWith("/suppliers")) return send([]);
 
@@ -196,6 +200,7 @@ try {
         sold_at: new Date().toISOString(),
         customer_id: body.p_customer_id || null,
       };
+      for (const item of items) saleItems.unshift({ id: `qa-item-${saleItems.length + 1}`, sale_id: sale.id, product_name_snapshot: product.name, quantity: item.quantity, unit_price: item.unit_price, unit_cost: Number(item.unit_cost ?? product.purchase_price), line_total: item.quantity * item.unit_price });
       sales.unshift(sale);
       const result = {
         sale_id: sale.id,
@@ -293,6 +298,10 @@ try {
   assert.equal(rpcCalls, 3, "A temporary failure should be retried once.");
   assert.equal(sales.length, 2);
   assert.equal(product.stock_quantity, 13);
+  await openMobileTab(page, "Reports");
+  const reportText = await page.locator("body").innerText();
+  assert.match(reportText, /Recent gross profit[\s\S]*₦1,000/);
+  assert.match(reportText, /Estimated net profit[\s\S]*-₦1,500/);
 
   // A genuine business conflict is retained for explicit manual review.
   await context.setOffline(true);
