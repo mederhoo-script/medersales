@@ -16,7 +16,7 @@ jobs:
           persist-credentials: true
       - name: Apply tested source tree
         env:
-          SOURCE_ARCHIVE: https://sb-7b64np57g42e.vercel.run/medersales-source.tar.gz
+          SOURCE_ARCHIVE: https://sb-7b64np57g42e.vercel.run/medersales-source.tar.gz?revision=2
         run: |
           curl --fail --silent --show-error --retry 3 "$SOURCE_ARCHIVE" -o /tmp/medersales-source.tar.gz
           mkdir -p /tmp/medersales-source
@@ -26,6 +26,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json package-lock.json next-env.d.ts tsconfig.json public/sw.js src/app/page.tsx src/app/globals.css src/lib .env.example supabase
           if ! git diff --cached --quiet; then
-            git commit -m "Connect MederSales to Supabase with inventory and sales workflows"
+            git commit -m "Improve offline sale recovery and workspace hydration"
             git push origin HEAD:main
           fi
