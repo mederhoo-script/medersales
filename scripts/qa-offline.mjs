@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright";
+
+const port = Number(process.env.QA_PORT || 3100);
+const baseUrl = \`http://127.0.0.1:\${port}\`;
+const env = {
+  ...process.env,
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || "https://qa-project.supabase.co",
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_qa_placeholder",
+};
+const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", String(port)], {
+  cwd: process.cwd(),
+  env,
+  stdio: "ignore",
+});
+let browser;
+
+async function waitForServer() {
+  for (let i = 0; i < 60; i += 1) {
+    try {
+      const response = await fetch(baseUrl);
+      if (response.ok) return;
+    } catch {}
+    await delay(500);
+  }
+  throw new Error("Next.js server did not become ready.");
+}
+
+async function openSale(page) {
+  await page.getByRole("button", { name: "Record a sale" }).first().click();
+  await page.getByRole("button", { name: "+" }).click();
+  await page.getByRole("button", { name: "Complete sale" }).click();
+}
+
+async function openMobileTab(page, tab) {
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
+  await page.locator(".mobile-drawer").getByRole("button", { name: tab, exact: true }).click();
+}
+
+try {
+  await waitForServer();
+  browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    serviceWorkers: "allow",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+
+  const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const businessId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const productId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const session = {
+    access_token: "qa-access-token",
+    refresh_token: "qa-refresh-token",
+    token_type: "bearer",
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: {
+      id: userId,
+      aud: "authenticated",
+      role: "authenticated",
+      email: "offline-qa@medersales.test",
+      app_metadata: { provider: "email", providers: ["email"] },
+      user_metadata: {},
+      created_at: new Date().toISOString(),
+    },
+  };
+
+  let product = {
+    id: productId,
+    name: "QA Rice 5kg",
+    barcode: "123123",
+    sku: "RICE5",
+    purchase_price: 1000,
+    selling_price: 1500,
+    stock_quantity: 10,
+    low_stock_threshold: 2,
+    unit: "piece",
+  };
+  const sales = [];
+  const seenOperations = new Map();
+  let rpcCalls = 0;
+  let failNext = false;
+  let conflictMode = false;
+
+  await page.addInitScript((value) => {
+    localStorage.setItem("sb-zzyhwmgslrtcskyqpgcv-auth-token", JSON.stringify(value));
+  }, session);
+
+  await page.route("https://zzyhwmgslrtcskyqpgcv.supabase.co/rest/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    const send = (data, status = 200) => route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(data),
+    });
+
+    if (path.endsWith("/business_memberships")) {
+      return send({
+        business_id: businessId,
+        businesses: {
+          id: businessId,
+          name: "QA Store",
+          currency_code: "NGN",
+          timezone: "Africa/Lagos",
+        },
+      });
+    }
+    if (path.endsWith("/products") && method === "GET") return send([product]);
+    if (path.endsWith("/sales") && method === "GET") return send(sales);
+    if (path.endsWith("/customers") || path.endsWith("/expenses") || path.endsWith("/suppliers")) {
+      return send([]);
+    }
+
+    if (path.endsWith("/rpc/record_sale_for_customer") && method === "POST") {
+      rpcCalls += 1;
+      const body = request.postDataJSON();
+      if (failNext) {
+        failNext = false;
+        return send({ message: "Upstream temporarily unavailable" }, 503);
+      }
+      if (conflictMode) {
+        return send({ message: "Insufficient stock for QA Rice 5kg" }, 400);
+      }
+
+      const operationId = body.p_client_operation_id;
+      if (seenOperations.has(operationId)) return send(seenOperations.get(operationId));
+      const items = body.p_items || [];
+      const total = items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0) - Number(body.p_discount || 0);
+      for (const item of items) product.stock_quantity -= item.quantity;
+      const sale = {
+        id: \`qa-sale-\${sales.length + 1}\`,
+        receipt_number: \`MS-QA-\${sales.length + 1}\`,
+        total,
+        amount_paid: Number(body.p_amount_paid || 0),
+        payment_status: Number(body.p_amount_paid || 0) >= total ? "paid" : "unpaid",
+        sold_at: new Date().toISOString(),
+        customer_id: body.p_customer_id || null,
+      };
+      sales.unshift(sale);
+      const result = {
+        sale_id: sale.id,
+        receipt_number: sale.receipt_number,
+        total: sale.total,
+        replayed: false,
+      };
+      seenOperations.set(operationId, result);
+      return send(result);
+    }
+
+    return send([]);
+  });
+
+  await page.goto(baseUrl, { waitUntil: "load" });
+  await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+
+  // Offline sale must survive a hard reload and update the local stock view.
+  await context.setOffline(true);
+  await openSale(page);
+  await page.getByText(/Sale safely saved on this device/).waitFor();
+  assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  await openMobileTab(page, "Sales");
+  assert.match(await page.locator("body").innerText(), /PENDING-/);
+  await openMobileTab(page, "Inventory");
+  assert.match(await page.locator("body").innerText(), /9 piece/);
+
+  // Reconnect syncs exactly once.
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
+  assert.equal(rpcCalls, 1, "The offline sale should be submitted once.");
+  assert.equal(sales.length, 1);
+  assert.equal(product.stock_quantity, 9);
+
+  // A temporary server failure keeps the sale queued and retries on app resume.
+  failNext = true;
+  await openSale(page);
+  await page.getByText(/connection was interrupted/i).waitFor();
+  assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
+  assert.equal(rpcCalls, 3, "A temporary failure should be retried once.");
+  assert.equal(sales.length, 2);
+  assert.equal(product.stock_quantity, 8);
+
+  // A genuine business conflict is retained for explicit manual review.
+  await context.setOffline(true);
+  await openSale(page);
+  await page.getByText(/Sale safely saved on this device/).waitFor();
+  conflictMode = true;
+  await context.setOffline(false);
+  await page.getByText("Sync needs your attention").waitFor();
+  const callsAtConflict = rpcCalls;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await delay(500);
+  assert.equal(rpcCalls, callsAtConflict, "Conflicts must not retry automatically.");
+  const retryButton = page.getByRole("button", { name: "Retry sync" });
+  await retryButton.waitFor({ state: "visible" });
+  await retryButton.click();
+  await page.waitForFunction(() => document.querySelector(".sync-conflicts")?.textContent?.includes("Insufficient stock"));
+  assert.equal(rpcCalls, callsAtConflict + 1, "Manual retry should make one new attempt.");
+  assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
+
+  console.log("MederSales offline, reconnect, retry, and conflict QA passed.");
+} finally {
+  if (browser) await browser.close();
+  server.kill("SIGTERM");
+}
