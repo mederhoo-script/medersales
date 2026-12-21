@@ -29,7 +29,7 @@ export async function putOperation(op:LocalOperation) {
 }
 export async function getOperations(businessId:string) {
   const db=await openDb();
-  return await new Promise<LocalOperation[]>((resolve,reject)=>{const req=db.transaction("operations","readonly").objectStore("operations").getAll();req.onsuccess=()=>resolve((req.result as LocalOperation[]).filter(x=>x.businessId===businessId));req.onerror=()=>reject(req.error);});
+  return await new Promise<LocalOperation[]>((resolve,reject)=>{const req=db.transaction("operations","readonly").objectStore("operations").getAll();req.onsuccess=()=>resolve((req.result as LocalOperation[]).filter(x=>x.businessId===businessId).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)));req.onerror=()=>reject(req.error);});
 }
 export async function removeOperation(id:string) {
   const db=await openDb(); await new Promise<void>((resolve,reject)=>{const tx=db.transaction("operations","readwrite");tx.objectStore("operations").delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
