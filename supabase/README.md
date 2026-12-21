@@ -11,3 +11,6 @@ The MederSales Supabase project is zzyhwmgslrtcskyqpgcv in eu-west-2.
 ## Write-path protection
 
 Client roles cannot truncate exposed tables. Stock quantities and accounting ledgers are written through validated RPC functions; direct client inserts/updates are blocked by RLS policies and a stock-update trigger. RPC-only write guards are transaction-local and reset before each function returns. Viewer memberships remain read-only. The database security advisor currently reports no security lints.
+
+
+Default privileges for future objects created by the `postgres` migration role in `public` now start closed: client roles receive no table/sequence privileges and no function execution until explicitly granted. The platform-owned `supabase_admin` defaults are managed by Supabase and were not modified.
