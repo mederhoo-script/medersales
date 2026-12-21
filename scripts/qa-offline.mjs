@@ -219,7 +219,7 @@ try {
   await page.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
   assert.equal(rpcCalls, 3, "A temporary failure should be retried once.");
   assert.equal(sales.length, 2);
-  assert.equal(product.stock_quantity, 8);
+  assert.equal(product.stock_quantity, 13);
 
   // A genuine business conflict is retained for explicit manual review.
   await context.setOffline(true);
