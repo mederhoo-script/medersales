@@ -8,7 +8,7 @@ export function isRetryableSyncError(error: unknown): boolean {
 }
 
 export type LocalOperation = {
-  id: string; businessId: string; type: "sale"; payload: Record<string, unknown>;
+  id: string; businessId: string; type: "sale" | "stock_adjustment"; payload: Record<string, unknown>;
   createdAt: string; status: "pending" | "synced" | "conflict"; error?: string;
 };
 const DB = "medersales-local-v2";
