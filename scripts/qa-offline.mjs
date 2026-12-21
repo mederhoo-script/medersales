@@ -198,6 +198,20 @@ try {
   await openSale(page);
   await page.getByText(/Sale safely saved on this device/).waitFor();
   assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
+  const storedOperations = await page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open("medersales-local-v2");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const transaction = db.transaction("operations", "readonly");
+      const read = transaction.objectStore("operations").getAll();
+      read.onsuccess = () => resolve(read.result);
+      read.onerror = () => reject(read.error);
+      transaction.oncomplete = () => db.close();
+    };
+  }));
+  assert.ok(storedOperations.length > 0, "The offline sale should be persisted in IndexedDB.");
+  assert.ok(storedOperations.every((operation) => operation.userId === userId), "Every queued operation must be scoped to the signed-in user.");
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(page, "Sales");
