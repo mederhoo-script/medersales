@@ -89,7 +89,7 @@ try {
   await authPage.getByText(/Check your email to confirm your account/).waitFor();
   assert.equal(signupRequest?.email, "signup-qa@medersales.test");
   assert.equal(new URL(signupUrl).searchParams.get("redirect_to"), baseUrl);
-  await authPage.getByRole("button", { name: "Sign in", exact: true }).click();
+  await authPage.locator(".switch-auth").getByRole("button", { name: "Sign in", exact: true }).click();
   await authPage.getByRole("button", { name: "Forgot password?" }).click();
   await authPage.getByRole("heading", { name: "Reset your password." }).waitFor();
   await authPage.getByLabel("Email address").fill("recovery-qa@medersales.test");
