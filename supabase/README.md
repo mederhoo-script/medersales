@@ -6,3 +6,8 @@ The MederSales Supabase project is zzyhwmgslrtcskyqpgcv in eu-west-2.
 - The business workflow migration records atomic business onboarding, product opening-stock, and sale workflows, plus indexes and policy hardening. The inventory adjustment migration records every restock/correction and blocks negative stock. Customer-linked checkout keeps unpaid and partially paid balances attached to the right customer. The sale-payment ledger records partial payments, final settlement, and idempotent retries. The viewer membership role is read-only at the database policy layer.
 - Public client access uses only the Supabase publishable key. Never put a service-role key in browser code.
 - Every business table must retain RLS. Business data access is scoped through active business_memberships.
+
+
+## Write-path protection
+
+Client roles cannot truncate exposed tables. Stock quantities and accounting ledgers are written through validated RPC functions; direct client inserts/updates are blocked by RLS policies and a stock-update trigger. RPC-only write guards are transaction-local and reset before each function returns. Viewer memberships remain read-only. The database security advisor currently reports no security lints.
