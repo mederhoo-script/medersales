@@ -17,3 +17,6 @@ Default privileges for future objects created by the `postgres` migration role i
 
 
 Stock adjustments now carry a client operation ID in the stock movement ledger. The database enforces one movement per business/operation ID, validates retry payloads, and applies each stock delta atomically. The browser outbox preserves operation order and can replay offline sales and stock adjustments safely.
+
+
+Expense records also use a client operation ID and a unique business-scoped index. The `record_expense` RPC validates and deduplicates retries; direct client inserts are blocked by the expense RLS policy. Sales, stock adjustments and expenses are the supported offline outbox operations.
