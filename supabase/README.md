@@ -14,3 +14,6 @@ Client roles cannot truncate exposed tables. Stock quantities and accounting led
 
 
 Default privileges for future objects created by the `postgres` migration role in `public` now start closed: client roles receive no table/sequence privileges and no function execution until explicitly granted. The platform-owned `supabase_admin` defaults are managed by Supabase and were not modified.
+
+
+Stock adjustments now carry a client operation ID in the stock movement ledger. The database enforces one movement per business/operation ID, validates retry payloads, and applies each stock delta atomically. The browser outbox preserves operation order and can replay offline sales and stock adjustments safely.
