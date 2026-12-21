@@ -207,6 +207,7 @@ try {
   const retryButton = page.getByRole("button", { name: "Retry sync" });
   await retryButton.waitFor({ state: "visible" });
   await retryButton.click();
+  await delay(1000);
   await page.waitForFunction(() => document.querySelector(".sync-conflicts")?.textContent?.includes("Insufficient stock"));
   assert.equal(rpcCalls, callsAtConflict + 1, "Manual retry should make one new attempt.");
   assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
