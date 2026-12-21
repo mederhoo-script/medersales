@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 
 const port = Number(process.env.QA_PORT || 3100);
-const baseUrl = \`http://127.0.0.1:\${port}\`;
+const baseUrl = `http://127.0.0.1:${port}`;
 const env = {
   ...process.env,
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || "https://qa-project.supabase.co",
@@ -136,8 +136,8 @@ try {
       const total = items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0) - Number(body.p_discount || 0);
       for (const item of items) product.stock_quantity -= item.quantity;
       const sale = {
-        id: \`qa-sale-\${sales.length + 1}\`,
-        receipt_number: \`MS-QA-\${sales.length + 1}\`,
+        id: `qa-sale-${sales.length + 1}`,
+        receipt_number: `MS-QA-${sales.length + 1}`,
         total,
         amount_paid: Number(body.p_amount_paid || 0),
         payment_status: Number(body.p_amount_paid || 0) >= total ? "paid" : "unpaid",
