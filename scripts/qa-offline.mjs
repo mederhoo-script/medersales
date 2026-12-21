@@ -64,21 +64,40 @@ try {
   const authContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
   const authPage = await authContext.newPage();
   let passwordResetRequest = null;
+  let passwordResetUrl = null;
+  let signupRequest = null;
+  let signupUrl = null;
   await authPage.route(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/**`, async (route) => {
     if (route.request().url().includes("/recover")) {
       passwordResetRequest = route.request().postDataJSON();
+      passwordResetUrl = route.request().url();
+    }
+    if (route.request().url().includes("/signup")) {
+      signupRequest = route.request().postDataJSON();
+      signupUrl = route.request().url();
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", aud: "authenticated", role: "authenticated", email: signupRequest.email, app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, created_at: new Date().toISOString() }) });
     }
     await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
   await authPage.goto(baseUrl, { waitUntil: "load" });
   await authPage.getByRole("heading", { name: "Welcome back." }).waitFor();
+  await authPage.getByRole("button", { name: "Create an account" }).click();
+  await authPage.getByRole("heading", { name: "Start managing smarter." }).waitFor();
+  await authPage.getByLabel("Email address").fill("signup-qa@medersales.test");
+  await authPage.getByLabel("Password").fill("TestPassword123!");
+  await authPage.getByRole("button", { name: "Create account" }).click();
+  await authPage.getByText(/Check your email to confirm your account/).waitFor();
+  assert.equal(signupRequest?.email, "signup-qa@medersales.test");
+  assert.equal(new URL(signupUrl).searchParams.get("redirect_to"), baseUrl);
+  await authPage.getByRole("button", { name: "Sign in", exact: true }).click();
   await authPage.getByRole("button", { name: "Forgot password?" }).click();
   await authPage.getByRole("heading", { name: "Reset your password." }).waitFor();
   await authPage.getByLabel("Email address").fill("recovery-qa@medersales.test");
   await authPage.getByRole("button", { name: "Send reset link" }).click();
   await authPage.getByText(/If an account exists for that email/).waitFor();
   assert.equal(passwordResetRequest?.email, "recovery-qa@medersales.test");
-  assert.equal(passwordResetRequest?.redirect_to, undefined, "Supabase reset redirect is passed in the URL, not the JSON body.");
+  assert.equal(passwordResetRequest?.email, "recovery-qa@medersales.test");
+  assert.equal(new URL(passwordResetUrl).searchParams.get("redirect_to"), baseUrl);
   await authContext.close();
 
   const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
