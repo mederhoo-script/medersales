@@ -87,11 +87,12 @@ try {
   let failNext = false;
   let conflictMode = false;
 
-  await page.addInitScript((value) => {
-    localStorage.setItem("sb-zzyhwmgslrtcskyqpgcv-auth-token", JSON.stringify(value));
-  }, session);
+  const projectRef = new URL(env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
+  await page.addInitScript(({ storageKey, value }) => {
+    localStorage.setItem(storageKey, JSON.stringify(value));
+  }, { storageKey: `sb-${projectRef}-auth-token`, value: session });
 
-  await page.route("https://zzyhwmgslrtcskyqpgcv.supabase.co/rest/v1/**", async (route) => {
+  await page.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
