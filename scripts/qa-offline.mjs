@@ -51,6 +51,14 @@ try {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
+  let barcodeLookupUrl = null;
+  await page.route("**/api/v2/product/**", async (route) => {
+    barcodeLookupUrl = route.request().url();
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      status: 1,
+      product: { product_name: "QA Tomato Sauce", brands: "QA Brand", quantity: "500 g" },
+    }) });
+  });
 
   // Password recovery sends a non-enumerating reset request from the signed-out screen.
   const authContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
@@ -218,6 +226,15 @@ try {
   await page.goto(baseUrl, { waitUntil: "load" });
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await page.getByText("Updating workspace…").waitFor({ state: "hidden" });
+  await openMobileTab(page, "Inventory");
+  await page.getByRole("button", { name: "Add product", exact: true }).first().click();
+  await page.getByLabel("Barcode").fill("4006381333931");
+  await page.getByRole("button", { name: "Find", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('input[placeholder="e.g. 50kg Rice"]')?.value === "QA Tomato Sauce QA Brand 500 g");
+  assert.ok(barcodeLookupUrl?.includes("4006381333931"), "The barcode should be checked against the public product catalogue.");
+  await page.locator(".modal-card .modal-title .icon-button").click();
+  await openMobileTab(page, "Overview");
 
   // Offline sale must survive a hard reload and update the local stock view.
   await context.setOffline(true);
