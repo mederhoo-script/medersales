@@ -480,7 +480,7 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(page, "Inventory");
-  assert.match(await page.locator("body").innerText(), /14 piece/);
+  assert.match(await page.locator("body").innerText(), /14 kg/);
   await context.setOffline(false);
   await page.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
   assert.equal(adjustmentCalls, 1, "The offline stock adjustment should be submitted once.");
