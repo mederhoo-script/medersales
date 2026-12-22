@@ -30,7 +30,7 @@ async function waitForServer() {
 
 async function openSale(page) {
   await page.getByRole("button", { name: "Record a sale" }).first().click();
-  await page.getByRole("button", { name: "+" }).click();
+  await page.getByRole("button", { name: "+" }).first().click();
   await page.locator(".profit-total").getByText("Estimated gross profit").waitFor();
   assert.match(await page.locator(".profit-total").innerText(), /500/);
   await page.getByRole("button", { name: "Complete sale" }).click();
