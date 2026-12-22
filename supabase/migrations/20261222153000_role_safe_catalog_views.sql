@@ -88,7 +88,7 @@ WHERE private.is_business_member(si.business_id);
 CREATE OR REPLACE FUNCTION public.add_product(
   p_business_id uuid,p_name text,p_barcode text,p_sku text,
   p_purchase_price numeric,p_selling_price numeric,p_quantity numeric,
-  p_low_stock_threshold numeric,p_unit text
+  p_low_stock_threshold numeric,p_unit text DEFAULT 'piece'::text
 )
 RETURNS public.products
 LANGUAGE sql SECURITY INVOKER SET search_path = ''
@@ -104,7 +104,10 @@ AS $$ SELECT private.adjust_stock($1,$2,$3,$4,$5); $$;
 
 CREATE OR REPLACE FUNCTION public.record_sale(
   p_business_id uuid,p_client_operation_id uuid,p_items jsonb,
-  p_payment_method text,p_amount_paid numeric,p_discount numeric,p_note text
+  p_payment_method text DEFAULT 'cash'::text,
+  p_amount_paid numeric DEFAULT NULL::numeric,
+  p_discount numeric DEFAULT 0,
+  p_note text DEFAULT NULL::text
 )
 RETURNS jsonb
 LANGUAGE sql SECURITY INVOKER SET search_path = ''
