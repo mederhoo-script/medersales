@@ -399,7 +399,7 @@ try {
   await page.getByLabel("Brand").fill("QA Brand");
   await page.getByLabel("Purchase price (₦)").fill("500");
   await page.getByLabel("Selling price (₦)").fill("750");
-  await page.getByLabel("Opening quantity").fill("12");
+  await page.getByLabel("Opening quantity").fill("10");
   await page.getByLabel("Low-stock alert at").fill("3");
   await page.getByLabel("Product photo (optional)").setInputFiles({
     name: "qa-product.png",
