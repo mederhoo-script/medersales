@@ -82,15 +82,15 @@ SELECT
   p.name,
   p.barcode,
   p.sku,
-  p.category,
-  p.brand,
-  p.image_url,
   private.product_cost_for_member(p.business_id,p.id) AS purchase_price,
   p.selling_price,
   p.stock_quantity,
   p.low_stock_threshold,
   p.unit,
-  p.is_active
+  p.is_active,
+  p.category,
+  p.brand,
+  p.image_url
 FROM public.products p
 WHERE private.is_business_member(p.business_id);
 
