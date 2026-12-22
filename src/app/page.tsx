@@ -136,7 +136,7 @@ export default function Page(){
     getOperations(b.id,session.user.id)
    ]);
    if(pr.error)throw pr.error;if(sa.error)throw sa.error;if(cu.error)throw cu.error;if(ex.error)throw ex.error;if(su.error)throw su.error;
-   if((membership as any)?.role==="owner"){
+   if(selected.role==="owner"){
     const [memberResult,invitationResult]=await Promise.all([
      s.from("business_memberships").select("user_id,member_email,role,status,created_at").eq("business_id",b.id).order("created_at",{ascending:true}).limit(100),
      s.from("business_invitations").select("id,email,role,expires_at,accepted_at,revoked_at,created_at").eq("business_id",b.id).order("created_at",{ascending:false}).limit(100)
