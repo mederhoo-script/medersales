@@ -200,7 +200,7 @@ export default function Page(){
    const {error:metadataError}=await supabase().rpc("set_product_metadata",{p_business_id:business.id,p_product_id:productId,p_category:pCategory,p_brand:pBrand,p_image_path:imagePath,p_unit:pUnit});
    if(metadataError)throw metadataError;
    if(oldImagePath&&uploadedPath&&oldImagePath!==uploadedPath)await supabase().storage.from("product-images").remove([oldImagePath]);
-   const savedProduct={...(data as Product),category:pCategory.trim()||null,brand:pBrand.trim()||null,image_url:imagePath};
+   const savedProduct={...(data as Product),category:pCategory.trim()||null,brand:pBrand.trim()||null,image_url:imagePath,unit:pUnit};
    if(editingProductId)setProducts(current=>current.map(product=>product.id===editingProductId?savedProduct:product));
    else setProducts(current=>[savedProduct,...current]);
    setNotice(editingProductId?"Product details updated.":"Product added to inventory.");
