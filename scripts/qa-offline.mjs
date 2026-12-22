@@ -475,7 +475,57 @@ try {
   assert.equal(rpcCalls, callsAtConflict + 1, "Manual retry should make one new attempt.");
   assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
 
-  console.log("MederSales offline sales, stock adjustments, expenses, reconnect, retry, and conflict QA passed.");
+  // Cashier role: sales and customers remain available; finance and inventory controls stay hidden.
+  const cashierContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const cashierPage = await cashierContext.newPage();
+  const cashierId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+  const cashierSession = {
+    ...session,
+    user: { ...session.user, id: cashierId, email: "cashier-qa@medersales.test" },
+  };
+  await cashierPage.addInitScript(({ storageKey, value }) => {
+    localStorage.setItem(storageKey, JSON.stringify(value));
+  }, { storageKey: `sb-${projectRef}-auth-token`, value: cashierSession });
+  await cashierPage.route("**/rest/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const send = (data, status = 200) => route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(data),
+    });
+    if (path.endsWith("/business_memberships")) {
+      return send([{
+        business_id: businessId,
+        user_id: cashierId,
+        member_email: "cashier-qa@medersales.test",
+        role: "cashier",
+        status: "active",
+        created_at: new Date().toISOString(),
+        businesses: { id: businessId, name: "QA Store", currency_code: "NGN", timezone: "Africa/Lagos" },
+      }]);
+    }
+    if (path.endsWith("/products") && request.method() === "GET") return send([product]);
+    if (path.endsWith("/sales") || path.endsWith("/sale_items") || path.endsWith("/expenses") || path.endsWith("/customers") || path.endsWith("/suppliers") || path.endsWith("/stock_movements")) return send([]);
+    return send([]);
+  });
+  await cashierPage.goto(baseUrl, { waitUntil: "load" });
+  await cashierPage.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  await cashierPage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await openMobileTab(cashierPage, "Inventory");
+  assert.equal(await cashierPage.getByRole("button", { name: "Add product", exact: true }).count(), 0);
+  assert.equal(await cashierPage.getByRole("button", { name: "Adjust stock", exact: true }).count(), 0);
+  assert.doesNotMatch(await cashierPage.locator("body").innerText(), /BUYING PRICE/);
+  await openMobileTab(cashierPage, "Overview");
+  assert.doesNotMatch(await cashierPage.locator("body").innerText(), /Inventory value/);
+  await openMobileTab(cashierPage, "Sales");
+  assert.doesNotMatch(await cashierPage.locator("body").innerText(), /GROSS PROFIT/);
+  assert.equal(await cashierPage.getByRole("button", { name: "Expenses", exact: true }).count(), 0);
+  await openMobileTab(cashierPage, "Settings");
+  await cashierPage.getByText("You have cashier access to this business.").waitFor();
+  await cashierContext.close();
+
+  console.log("MederSales offline, auth, team management, and role-based UI QA passed.");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
