@@ -296,7 +296,7 @@ try {
     }
     if (path.endsWith("/rpc/set_product_metadata") && method === "POST") {
       productMetadataRequest = request.postDataJSON();
-      product = { ...product, category: productMetadataRequest.p_category, brand: productMetadataRequest.p_brand, image_url: productMetadataRequest.p_image_path };
+      product = { ...product, category: productMetadataRequest.p_category, brand: productMetadataRequest.p_brand, image_url: productMetadataRequest.p_image_path, unit: productMetadataRequest.p_unit };
       return send(null);
     }
     if (path.endsWith("/rpc/record_expense") && method === "POST") {
@@ -327,6 +327,7 @@ try {
           business_id: businessId,
           product_id: product.id,
           product_name: product.name,
+          product_unit: product.unit,
           quantity_delta: Number(body.p_quantity_delta),
           movement_type: "adjustment",
           unit_cost: product.purchase_price,
@@ -415,6 +416,7 @@ try {
   await page.getByLabel("Product name").fill("QA Photo Product");
   await page.getByLabel("Category").fill("Drinks");
   await page.getByLabel("Brand").fill("QA Brand");
+  await page.getByLabel("Unit").selectOption("kg");
   await page.getByLabel("Purchase price (₦)").fill("1000");
   await page.getByLabel("Selling price (₦)").fill("1500");
   await page.getByLabel("Opening quantity").fill("10");
@@ -429,6 +431,8 @@ try {
   assert.equal(productCreateRequest?.p_name, "QA Photo Product");
   assert.equal(productMetadataRequest?.p_category, "Drinks");
   assert.equal(productMetadataRequest?.p_brand, "QA Brand");
+  assert.equal(productCreateRequest?.p_unit, "kg");
+  assert.equal(productMetadataRequest?.p_unit, "kg");
   assert.match(productMetadataRequest?.p_image_path || "", new RegExp("^" + businessId + "/"));
   assert.ok(storageUploadPath?.includes("/product-images/" + businessId + "/"));
   await openMobileTab(page, "Overview");
@@ -486,7 +490,7 @@ try {
   await openMobileTab(page, "Inventory");
   const movementBody = await page.locator("body").innerText();
   assert.match(movementBody, /New delivery/);
-  assert.match(movementBody, /\+5/);
+  assert.match(movementBody, /\+5 kg/);
 
   // Offline expenses persist locally and are posted exactly once on reconnect.
   await context.setOffline(true);
