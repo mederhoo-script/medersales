@@ -611,6 +611,7 @@ try {
   await multiPage.getByText("SECOND STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(multiPage, "Settings");
   await multiPage.getByText("You have manager access to this business.").waitFor();
+  await openMobileTab(multiPage, "Inventory");
   assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 1);
   await multiContext.close();
 
