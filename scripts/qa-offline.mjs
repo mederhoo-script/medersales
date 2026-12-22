@@ -525,7 +525,55 @@ try {
   await cashierPage.getByText("You have cashier access to this business.").waitFor();
   await cashierContext.close();
 
-  console.log("MederSales offline, auth, team management, and role-based UI QA passed.");
+  // Invite acceptance preserves the token through sign-in and activates the invited business.
+  const inviteContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, serviceWorkers: "allow" });
+  const invitePage = await inviteContext.newPage();
+  const inviteUserId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const inviteBusinessId = "11111111-1111-4111-8111-111111111111";
+  const inviteToken = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+  let invitationAccepted = false;
+  let acceptedToken = null;
+  const inviteeSession = {
+    ...session,
+    user: { ...session.user, id: inviteUserId, email: "invitee-qa@medersales.test" },
+  };
+  await invitePage.addInitScript(({ storageKey, value }) => {
+    localStorage.setItem(storageKey, JSON.stringify(value));
+  }, { storageKey: `sb-${projectRef}-auth-token`, value: inviteeSession });
+  await invitePage.route("**/rest/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const send = (data, status = 200) => route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(data),
+    });
+    if (path.endsWith("/rpc/accept_business_invitation") && request.method() === "POST") {
+      acceptedToken = request.postDataJSON().p_token;
+      invitationAccepted = true;
+      return send({ business_id: inviteBusinessId, business_name: "Invited Store", role: "cashier", email: "invitee-qa@medersales.test" });
+    }
+    if (path.endsWith("/business_memberships")) {
+      return send(invitationAccepted ? [{
+        business_id: inviteBusinessId,
+        user_id: inviteUserId,
+        member_email: "invitee-qa@medersales.test",
+        role: "cashier",
+        status: "active",
+        created_at: new Date().toISOString(),
+        businesses: { id: inviteBusinessId, name: "Invited Store", currency_code: "NGN", timezone: "Africa/Lagos" },
+      }] : []);
+    }
+    if (path.endsWith("/products") || path.endsWith("/sales") || path.endsWith("/sale_items") || path.endsWith("/expenses") || path.endsWith("/customers") || path.endsWith("/suppliers") || path.endsWith("/stock_movements")) return send([]);
+    return send([]);
+  });
+  await invitePage.goto(`${baseUrl}/?invite=${inviteToken}`, { waitUntil: "load" });
+  await invitePage.getByText("INVITED STORE · LIVE WORKSPACE").waitFor();
+  assert.equal(acceptedToken, inviteToken);
+  assert.equal(new URL(invitePage.url()).searchParams.has("invite"), false);
+  await inviteContext.close();
+
+  console.log("MederSales offline, auth, team invitations, business switching, and role-based UI QA passed.");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
