@@ -10,7 +10,7 @@ type Business={id:string;name:string;currency_code:string;timezone:string};
 type TeamMember={user_id:string;member_email:string|null;role:"owner"|"admin"|"manager"|"cashier"|"viewer";status:"active"|"invited"|"suspended";created_at:string};
 type BusinessOption={business_id:string;role:TeamMember["role"];business:Business};
 type BusinessInvitation={id:string;email:string;role:"admin"|"manager"|"cashier"|"viewer";expires_at:string;accepted_at:string|null;revoked_at:string|null;created_at:string};
-type Product={id:string;name:string;barcode:string|null;sku:string|null;purchase_price:number|null;selling_price:number;stock_quantity:number;low_stock_threshold:number;unit:string};
+type Product={id:string;name:string;barcode:string|null;sku:string|null;purchase_price:number|null;selling_price:number;stock_quantity:number;low_stock_threshold:number;unit:string;category:string|null;brand:string|null;image_url:string|null};
 type Sale={id:string;receipt_number:string;total:number;amount_paid:number;payment_status:string;sold_at:string;customer_id?:string|null;client_operation_id?:string|null};
 type SaleItem={id:string;sale_id:string;product_name_snapshot:string;quantity:number;unit_price:number;unit_cost:number|null;line_total:number};
 type Customer={id:string;name:string;phone:string|null;email:string|null;notes:string|null};
@@ -18,6 +18,7 @@ type Expense={id:string;title:string;category:string|null;amount:number;spent_at
 type StockMovement={client_operation_id:string|null;product_id:string;quantity_delta:number};
 type Supplier={id:string;name:string;phone:string|null;email:string|null;notes:string|null};
 const money=(n:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:2}).format(Number(n||0));
+const productImageUrl=(path:string|null|undefined)=>path?supabase().storage.from("product-images").getPublicUrl(path).data.publicUrl:"";
 function applyPending(products:Product[],sales:Sale[],expenses:Expense[],ops:LocalOperation[],stockMovements:StockMovement[]=[]){
  const committedOperationIds=new Set<string>([
   ...sales.map(sale=>sale.client_operation_id),
@@ -75,7 +76,7 @@ export default function Page(){
  const [tab,setTab]=useState("Overview"),[products,setProducts]=useState<Product[]>([]),[sales,setSales]=useState<Sale[]>([]),[saleItems,setSaleItems]=useState<SaleItem[]>([]),[pending,setPending]=useState<LocalOperation[]>([]),[online,setOnline]=useState(true),[loading,setLoading]=useState(false),[query,setQuery]=useState(""),[syncRetry,setSyncRetry]=useState(0);
  const syncInFlight=useRef(false),syncRequested=useRef(false);
  const [showProduct,setShowProduct]=useState(false),[editingProductId,setEditingProductId]=useState<string|null>(null),[showScanner,setShowScanner]=useState(false),[showSale,setShowSale]=useState(false),[showExpense,setShowExpense]=useState(false),[showCustomer,setShowCustomer]=useState(false),[showSupplier,setShowSupplier]=useState(false),[barcodeLookupBusy,setBarcodeLookupBusy]=useState(false),[showPayment,setShowPayment]=useState(false),[paymentCustomerId,setPaymentCustomerId]=useState(""),[paymentSaleId,setPaymentSaleId]=useState(""),[paymentAmount,setPaymentAmount]=useState(""),[paymentMethod,setPaymentMethod]=useState("cash"),[showStock,setShowStock]=useState(false),[stockProductId,setStockProductId]=useState(""),[stockDelta,setStockDelta]=useState(""),[stockNote,setStockNote]=useState(""),[mobileMenu,setMobileMenu]=useState(false);
- const [pName,setPName]=useState(""),[pBarcode,setPBarcode]=useState(""),[pSku,setPSku]=useState(""),[pCost,setPCost]=useState(""),[pPrice,setPPrice]=useState(""),[pQty,setPQty]=useState(""),[pLow,setPLow]=useState("5");
+ const [pName,setPName]=useState(""),[pBarcode,setPBarcode]=useState(""),[pSku,setPSku]=useState(""),[pCost,setPCost]=useState(""),[pPrice,setPPrice]=useState(""),[pQty,setPQty]=useState(""),[pLow,setPLow]=useState("5"),[pCategory,setPCategory]=useState(""),[pBrand,setPBrand]=useState(""),[pImageFile,setPImageFile]=useState<File|null>(null),[pImagePreview,setPImagePreview]=useState("");
  const [cart,setCart]=useState<Record<string,number>>({}),[payment,setPayment]=useState("cash"),[paid,setPaid]=useState(""),[discount,setDiscount]=useState("0"),[saleCustomerId,setSaleCustomerId]=useState("");
  const [expenseTitle,setExpenseTitle]=useState(""),[expenseAmount,setExpenseAmount]=useState(""),[expenseCategory,setExpenseCategory]=useState("General");
  const [customerName,setCustomerName]=useState(""),[customerPhone,setCustomerPhone]=useState(""),[customerEmail,setCustomerEmail]=useState("");
@@ -129,7 +130,7 @@ export default function Page(){
    await cacheValue("active-business:"+session.user.id,selected.business_id);
    setBusiness(b as Business);setSettingsName(b.name);setSettingsCurrency(b.currency_code||"NGN");setSettingsTimezone(b.timezone||"Africa/Lagos");
    const [pr,sa,cu,ex,su,ops]=await Promise.all([
-    s.from("products_catalog").select("id,name,barcode,sku,purchase_price,selling_price,stock_quantity,low_stock_threshold,unit").eq("business_id",b.id).eq("is_active",true).order("name").limit(500),
+    s.from("products_catalog").select("id,name,barcode,sku,purchase_price,selling_price,stock_quantity,low_stock_threshold,unit,category,brand,image_url").eq("business_id",b.id).eq("is_active",true).order("name").limit(500),
     s.from("sales").select("id,receipt_number,total,amount_paid,payment_status,sold_at,customer_id,client_operation_id").eq("business_id",b.id).order("sold_at",{ascending:false}).limit(1000),
     s.from("customers").select("id,name,phone,email,notes").eq("business_id",b.id).order("name").limit(500),
     s.from("expenses").select("id,title,category,amount,spent_at,payment_method,client_operation_id").eq("business_id",b.id).order("spent_at",{ascending:false}).limit(100),
