@@ -100,6 +100,61 @@ try {
   assert.equal(new URL(passwordResetUrl).searchParams.get("redirect_to"), baseUrl);
   await authContext.close();
 
+  // Exercise the password-recovery callback, password update, and session close.
+  const recoveryContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const recoveryPage = await recoveryContext.newPage();
+  const recoveryUserId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  let passwordUpdatePayload = null;
+  let passwordUpdateRequests = 0;
+  let recoveryLogoutRequests = 0;
+  await recoveryPage.route(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/**`, async (route) => {
+    const request = route.request();
+    if (request.url().includes("/user") && request.method() === "PUT") {
+      passwordUpdateRequests += 1;
+      passwordUpdatePayload = request.postDataJSON();
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        id: recoveryUserId,
+        aud: "authenticated",
+        role: "authenticated",
+        email: "recovery-qa@medersales.test",
+        app_metadata: { provider: "email", providers: ["email"] },
+        user_metadata: {},
+        created_at: new Date().toISOString(),
+      }) });
+    }
+    if (request.url().includes("/logout")) {
+      recoveryLogoutRequests += 1;
+      return route.fulfill({ status: 204, body: "" });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  });
+  const base64url = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const recoveryToken = [
+    base64url({ alg: "HS256", typ: "JWT" }),
+    base64url({
+      aud: "authenticated",
+      exp: issuedAt + 3600,
+      iat: issuedAt,
+      sub: recoveryUserId,
+      role: "authenticated",
+      email: "recovery-qa@medersales.test",
+      app_metadata: { provider: "email", providers: ["email"] },
+      user_metadata: {},
+    }),
+    "qa-signature",
+  ].join(".");
+  await recoveryPage.goto(`${baseUrl}/#access_token=${encodeURIComponent(recoveryToken)}&refresh_token=qa-recovery-refresh&expires_in=3600&token_type=bearer&type=recovery`, { waitUntil: "load" });
+  await recoveryPage.getByRole("heading", { name: "Choose a new password." }).waitFor();
+  await recoveryPage.getByLabel("New password").fill("example1234");
+  await recoveryPage.getByLabel("Confirm new password").fill("example1234");
+  await recoveryPage.getByRole("button", { name: "Update password" }).click();
+  await recoveryPage.getByText("Your password has been updated. Sign in with your new password.").waitFor();
+  assert.equal(passwordUpdateRequests, 1, "The recovery flow should submit exactly one password update.");
+  assert.equal(passwordUpdatePayload?.password, "example1234");
+  assert.equal(recoveryLogoutRequests, 1, "The recovery flow should close the session after updating the password.");
+  await recoveryContext.close();
+
   const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const businessId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   const productId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
