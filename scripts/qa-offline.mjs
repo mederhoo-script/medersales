@@ -463,6 +463,8 @@ try {
   await page.getByRole("button", { name: /View receipt PENDING-/ }).first().click();
   await page.locator(".receipt-print").getByText("QA Photo Product").waitFor();
   assert.match(await page.locator(".receipt-print").innerText(), /1 kg/);
+  await page.getByRole("button", { name: "Print receipt" }).waitFor();
+  await page.getByRole("button", { name: "Share receipt" }).waitFor();
   await page.getByRole("button", { name: "Close receipt" }).click();
   await openMobileTab(page, "Inventory");
   assert.match(await page.locator("body").innerText(), /9 kg/);
