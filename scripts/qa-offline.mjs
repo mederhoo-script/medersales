@@ -573,7 +573,48 @@ try {
   assert.equal(new URL(invitePage.url()).searchParams.has("invite"), false);
   await inviteContext.close();
 
-  console.log("MederSales offline, auth, team invitations, business switching, and role-based UI QA passed.");
+  // Multi-business accounts can switch workspaces without mixing cached records.
+  const multiContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, serviceWorkers: "allow" });
+  const multiPage = await multiContext.newPage();
+  const secondBusinessId = "22222222-2222-4222-8222-222222222222";
+  const multiSession = {
+    ...session,
+    user: { ...session.user, id: "99999999-9999-4999-8999-999999999999", email: "multi-qa@medersales.test" },
+  };
+  await multiPage.addInitScript(({ storageKey, value }) => {
+    localStorage.setItem(storageKey, JSON.stringify(value));
+  }, { storageKey: `sb-${projectRef}-auth-token`, value: multiSession });
+  await multiPage.route("**/rest/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const params = new URL(request.url()).searchParams;
+    const send = (data, status = 200) => route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(data),
+    });
+    if (path.endsWith("/business_memberships")) {
+      const first = { business_id: businessId, user_id: multiSession.user.id, role: "owner", member_email: "multi-qa@medersales.test", status: "active", created_at: "2026-01-01T00:00:00.000Z", businesses: { id: businessId, name: "First Store", currency_code: "NGN", timezone: "Africa/Lagos" } };
+      const second = { business_id: secondBusinessId, user_id: multiSession.user.id, role: "manager", member_email: "multi-qa@medersales.test", status: "active", created_at: "2026-01-02T00:00:00.000Z", businesses: { id: secondBusinessId, name: "Second Store", currency_code: "NGN", timezone: "Africa/Lagos" } };
+      if (params.has("business_id")) return send([first]);
+      return send([first, second]);
+    }
+    if (path.endsWith("/business_invitations")) return send([]);
+    if (path.endsWith("/products_catalog")) return send([]);
+    if (path.endsWith("/sales") || path.endsWith("/sale_items_catalog") || path.endsWith("/expenses") || path.endsWith("/customers") || path.endsWith("/suppliers") || path.endsWith("/stock_movements")) return send([]);
+    return send([]);
+  });
+  await multiPage.goto(baseUrl, { waitUntil: "load" });
+  await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
+  await multiPage.getByRole("button", { name: "Open navigation menu" }).click();
+  await multiPage.locator(".mobile-business-list").getByRole("button", { name: /Second Store/ }).click();
+  await multiPage.getByText("SECOND STORE · LIVE WORKSPACE").waitFor();
+  await openMobileTab(multiPage, "Settings");
+  await multiPage.getByText("You have manager access to this business.").waitFor();
+  assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 1);
+  await multiContext.close();
+
+  console.log("MederSales offline, auth, team invitations, multi-business switching, and role-based UI QA passed.");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
