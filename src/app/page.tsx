@@ -91,7 +91,7 @@ export default function Page(){
     }
    }else if(sessionError)setError(sessionError.message);
    setBoot(false);
-  }).catch(e=>{if(authParams.get("type")==="recovery")setAuthMode("forgot");setError(e.message||"Could not restore your session.");cleanAuthHash();setBoot(false)});
+  }).catch(e=>{const isRecovery=authParams.get("type")==="recovery";if(isRecovery)setAuthMode("forgot");setError(authParams.get("error_description")||authParams.get("error")||e.message||"Could not restore your session.");cleanAuthHash();setBoot(false)});
   const {data:{subscription}}=s.auth.onAuthStateChange((event,next)=>{
    setSession(next);
    if(event==="PASSWORD_RECOVERY")setRecoveryMode(true);
