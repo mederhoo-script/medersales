@@ -90,7 +90,7 @@ export default function Page(){
     }
    }else if(sessionError)setError(sessionError.message);
    setBoot(false);
-  }).catch(e=>{setError(e.message);setBoot(false)});
+  }).catch(e=>{if(authParams.get("type")==="recovery")setAuthMode("forgot");setError(e.message||"Could not restore your session.");cleanAuthHash();setBoot(false)});
   const {data:{subscription}}=s.auth.onAuthStateChange((event,next)=>{
    setSession(next);
    if(event==="PASSWORD_RECOVERY")setRecoveryMode(true);
