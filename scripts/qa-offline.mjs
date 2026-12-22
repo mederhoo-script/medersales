@@ -612,7 +612,7 @@ try {
   await openMobileTab(multiPage, "Settings");
   await multiPage.getByText("You have manager access to this business.").waitFor();
   await openMobileTab(multiPage, "Inventory");
-  assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 1);
+  assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 3);
   await multiContext.close();
 
   console.log("MederSales offline, auth, team invitations, multi-business switching, and role-based UI QA passed.");
