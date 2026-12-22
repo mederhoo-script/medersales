@@ -7,6 +7,8 @@ import { BarcodeScanner } from "@/components/BarcodeScanner";
 import { getOperations, getUnassignedOperations, putOperation, removeOperation, cacheValue, isRetryableSyncError, type LocalOperation } from "@/lib/local";
 
 type Business={id:string;name:string;currency_code:string;timezone:string};
+type TeamMember={user_id:string;member_email:string|null;role:"owner"|"admin"|"manager"|"cashier"|"viewer";status:"active"|"invited"|"suspended";created_at:string};
+type BusinessInvitation={id:string;email:string;role:"admin"|"manager"|"cashier"|"viewer";expires_at:string;accepted_at:string|null;revoked_at:string|null;created_at:string};
 type Product={id:string;name:string;barcode:string|null;sku:string|null;purchase_price:number;selling_price:number;stock_quantity:number;low_stock_threshold:number;unit:string};
 type Sale={id:string;receipt_number:string;total:number;amount_paid:number;payment_status:string;sold_at:string;customer_id?:string|null;client_operation_id?:string|null};
 type SaleItem={id:string;sale_id:string;product_name_snapshot:string;quantity:number;unit_price:number;unit_cost:number;line_total:number};
@@ -58,7 +60,15 @@ const nav=[["Overview",Home],["Sales",ShoppingBag],["Inventory",Package],["Expen
 export default function Page(){
  const [session,setSession]=useState<Session|null>(null),[boot,setBoot]=useState(true),[authMode,setAuthMode]=useState<"signin"|"signup"|"forgot">("signin"),[recoveryMode,setRecoveryMode]=useState(false),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState(""),[authBusy,setAuthBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [business,setBusiness]=useState<Business|null>(null),[businessName,setBusinessName]=useState(""),[businessBusy,setBusinessBusy]=useState(false);
+ const [membershipRole,setMembershipRole]=useState<TeamMember["role"]>("owner"),[teamMembers,setTeamMembers]=useState<TeamMember[]>([]),[teamInvitations,setTeamInvitations]=useState<BusinessInvitation[]>([]);
+ const [pendingInviteToken,setPendingInviteToken]=useState<string|null>(null),[teamInviteEmail,setTeamInviteEmail]=useState(""),[teamInviteRole,setTeamInviteRole]=useState<BusinessInvitation["role"]>("cashier"),[teamInviteBusy,setTeamInviteBusy]=useState(false),[inviteLink,setInviteLink]=useState("");
  const [settingsName,setSettingsName]=useState(""),[settingsCurrency,setSettingsCurrency]=useState("NGN"),[settingsTimezone,setSettingsTimezone]=useState("Africa/Lagos");
+ const isBusinessOwner=membershipRole==="owner";
+ const canManageInventory=["owner","admin","manager"].includes(membershipRole);
+ const canManageFinance=["owner","admin","manager"].includes(membershipRole);
+ const canRecordSales=["owner","admin","manager","cashier"].includes(membershipRole);
+ const canManageCustomers=["owner","admin","manager","cashier"].includes(membershipRole);
+ const visibleNav=nav.filter(([name])=>membershipRole!=="cashier"||!["Expenses","Suppliers","Reports"].includes(name));
  const [customers,setCustomers]=useState<Customer[]>([]),[expenses,setExpenses]=useState<Expense[]>([]),[suppliers,setSuppliers]=useState<Supplier[]>([]);
  const [tab,setTab]=useState("Overview"),[products,setProducts]=useState<Product[]>([]),[sales,setSales]=useState<Sale[]>([]),[saleItems,setSaleItems]=useState<SaleItem[]>([]),[pending,setPending]=useState<LocalOperation[]>([]),[online,setOnline]=useState(true),[loading,setLoading]=useState(false),[query,setQuery]=useState(""),[syncRetry,setSyncRetry]=useState(0);
  const syncInFlight=useRef(false),syncRequested=useRef(false);
@@ -72,6 +82,8 @@ export default function Page(){
  useEffect(()=>{
   // Capture the callback fragment before createClient initializes and consumes it.
   const authParams=new URLSearchParams(window.location.hash.replace(/^#/,""));
+  const inviteFromUrl=new URLSearchParams(window.location.search).get("invite");
+  if(inviteFromUrl&&/^[a-f0-9]{64}$/.test(inviteFromUrl))setPendingInviteToken(inviteFromUrl);
   const s=supabase();
   const cleanAuthHash=()=>{if(window.location.hash)window.history.replaceState(null,"",window.location.pathname+window.location.search);};
   s.auth.getSession().then(({data,error:sessionError})=>{
@@ -103,11 +115,12 @@ export default function Page(){
  const loadWorkspace=useCallback(async()=>{
   if(!session)return;setLoading(true);setError("");
   try{
-   const s=supabase();const {data:membership,error:me}=await s.from("business_memberships").select("business_id,businesses(id,name,currency_code,timezone)").eq("user_id",session.user.id).eq("status","active").limit(1).maybeSingle();
+   const s=supabase();const {data:membership,error:me}=await s.from("business_memberships").select("business_id,role,businesses(id,name,currency_code,timezone)").eq("user_id",session.user.id).eq("status","active").limit(1).maybeSingle();
    if(me)throw me;
    const raw=(membership as any)?.businesses;
    const b=Array.isArray(raw)?raw[0]:raw;
-   if(!b){setBusiness(null);setProducts([]);setSales([]);setSaleItems([]);setPending([]);setCustomers([]);setExpenses([]);setSuppliers([]);setLoading(false);return}
+   if(!b){setBusiness(null);setMembershipRole("owner");setTeamMembers([]);setTeamInvitations([]);setBusiness(null);setProducts([]);setSales([]);setSaleItems([]);setPending([]);setCustomers([]);setExpenses([]);setSuppliers([]);setLoading(false);return}
+   setMembershipRole(((membership as any)?.role||"viewer") as TeamMember["role"]);
    setBusiness(b as Business);setSettingsName(b.name);setSettingsCurrency(b.currency_code||"NGN");setSettingsTimezone(b.timezone||"Africa/Lagos");
    const [pr,sa,cu,ex,su,ops]=await Promise.all([
     s.from("products").select("id,name,barcode,sku,purchase_price,selling_price,stock_quantity,low_stock_threshold,unit").eq("business_id",b.id).eq("is_active",true).order("name").limit(500),
@@ -118,6 +131,14 @@ export default function Page(){
     getOperations(b.id,session.user.id)
    ]);
    if(pr.error)throw pr.error;if(sa.error)throw sa.error;if(cu.error)throw cu.error;if(ex.error)throw ex.error;if(su.error)throw su.error;
+   if((membership as any)?.role==="owner"){
+    const [memberResult,invitationResult]=await Promise.all([
+     s.from("business_memberships").select("user_id,member_email,role,status,created_at").eq("business_id",b.id).order("created_at",{ascending:true}).limit(100),
+     s.from("business_invitations").select("id,email,role,expires_at,accepted_at,revoked_at,created_at").eq("business_id",b.id).order("created_at",{ascending:false}).limit(100)
+    ]);
+    if(memberResult.error)throw memberResult.error;if(invitationResult.error)throw invitationResult.error;
+    setTeamMembers((memberResult.data||[]) as TeamMember[]);setTeamInvitations((invitationResult.data||[]) as BusinessInvitation[]);
+   }else{setTeamMembers([]);setTeamInvitations([]);}
    const productRows=(pr.data||[]) as Product[];const saleRows=(sa.data||[]) as Sale[];const customerRows=(cu.data||[]) as Customer[];const expenseRows=(ex.data||[]) as Expense[];const supplierRows=(su.data||[]) as Supplier[];const stockOperationIds=ops.filter(op=>op.type==="stock_adjustment").map(op=>op.id);const stockMovementBatches=await Promise.all(Array.from({length:Math.ceil(stockOperationIds.length/100)},(_,index)=>s.from("stock_movements").select("client_operation_id,product_id,quantity_delta").eq("business_id",b.id).in("client_operation_id",stockOperationIds.slice(index*100,(index+1)*100)).limit(1000)));const stockMovementError=stockMovementBatches.find(result=>result.error)?.error;if(stockMovementError)throw stockMovementError;const stockMovementRows=stockMovementBatches.flatMap(result=>result.data||[]) as StockMovement[];const saleItemBatches=await Promise.all(Array.from({length:Math.ceil(saleRows.length/100)},(_,index)=>s.from("sale_items").select("id,sale_id,product_name_snapshot,quantity,unit_price,unit_cost,line_total").eq("business_id",b.id).in("sale_id",saleRows.slice(index*100,(index+1)*100).map(sale=>sale.id)).order("created_at",{ascending:false}).limit(1000)));const saleItemError=saleItemBatches.find(result=>result.error)?.error;if(saleItemError)throw saleItemError;const saleItemRows=saleItemBatches.flatMap(result=>result.data||[]) as SaleItem[];
    const committedOperationIds=new Set<string>([...saleRows.map(sale=>sale.client_operation_id),...expenseRows.map(expense=>expense.client_operation_id),...stockMovementRows.map(movement=>movement.client_operation_id)].filter((id):id is string=>Boolean(id)));const committedOps=ops.filter(op=>committedOperationIds.has(op.id));if(committedOps.length)await Promise.all(committedOps.map(op=>removeOperation(op.id,session.user.id)));const activeOps=ops.filter(op=>!committedOperationIds.has(op.id));const unassignedOperations=await getUnassignedOperations(b.id).catch(()=>0);if(unassignedOperations>0)setNotice(`${unassignedOperations} older offline operation(s) were kept on this device but not synced because their account owner cannot be verified.`);const visible=applyPending(productRows,saleRows,expenseRows,activeOps,stockMovementRows);
    setProducts(visible.products);setSales(visible.sales);setSaleItems(applyPendingSaleItems(saleItemRows,activeOps,productRows,saleRows));setCustomers(customerRows);setExpenses(visible.expenses);setSuppliers(supplierRows);setPending(activeOps);
@@ -132,8 +153,9 @@ export default function Page(){
   finally{setLoading(false)}
  },[session]);
  useEffect(()=>{loadWorkspace()},[loadWorkspace]);
+ useEffect(()=>{if(!session||!pendingInviteToken)return;let cancelled=false;(async()=>{try{const {data,error:e1}=await supabase().rpc("accept_business_invitation",{p_token:pendingInviteToken});if(e1)throw e1;if(cancelled)return;setPendingInviteToken(null);const url=new URL(window.location.href);url.searchParams.delete("invite");window.history.replaceState(null,"",url.pathname+url.search+url.hash);setNotice(`You joined ${data.business_name} as ${data.role}.`);await loadWorkspace();}catch(e:any){if(!cancelled)setError(e.message||"Could not accept this invitation.");}})();return()=>{cancelled=true}},[session?.user.id,pendingInviteToken,loadWorkspace]);
  useEffect(()=>{if(!online||!business||!session)return;if(syncInFlight.current){syncRequested.current=true;return;}let cancelled=false,transientFailure=false;syncInFlight.current=true;(async()=>{try{const ops=await getOperations(business.id,session.user.id).catch(()=>[]);for(const op of ops){if(cancelled)break;if(op.status!=="pending")continue;try{if(op.type==="sale"){const {error:e}=await supabase().rpc("record_sale_for_customer",{p_business_id:business.id,p_client_operation_id:op.id,p_items:op.payload.items,p_payment_method:op.payload.payment_method,p_amount_paid:op.payload.amount_paid,p_discount:op.payload.discount,p_note:op.payload.note,p_customer_id:op.payload.customer_id||null});if(e)throw e;}else if(op.type==="stock_adjustment"){const {error:e}=await supabase().rpc("adjust_stock",{p_business_id:business.id,p_product_id:op.payload.product_id,p_quantity_delta:op.payload.quantity_delta,p_note:op.payload.note||null,p_client_operation_id:op.id});if(e)throw e;}else if(op.type==="expense"){const {error:e}=await supabase().rpc("record_expense",{p_business_id:business.id,p_client_operation_id:op.id,p_title:op.payload.title,p_category:op.payload.category,p_amount:op.payload.amount,p_payment_method:op.payload.payment_method||"cash"});if(e)throw e;}await removeOperation(op.id,session.user.id);}catch(e:any){op.error=e.message||"Sync could not be completed.";if(isRetryableSyncError(e)){await putOperation(op);setNotice("A temporary connection issue interrupted sync. Your operation remains safely queued and will retry when the app reconnects.");transientFailure=true;break;}op.status="conflict";await putOperation(op);}}if(!cancelled){setPending(await getOperations(business.id,session.user.id));await loadWorkspace();}}finally{syncInFlight.current=false;if(syncRequested.current){syncRequested.current=false;if(!transientFailure)setSyncRetry(value=>value+1);}}})();return()=>{cancelled=true}},[online,business?.id,session?.user.id,loadWorkspace,syncRetry]);
- const signIn=async(e:React.FormEvent)=>{e.preventDefault();setAuthBusy(true);setError("");try{const s=supabase();const result=authMode==="signin"?await s.auth.signInWithPassword({email,password}):await s.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin}});if(result.error)throw result.error;if(authMode==="signup"&&!result.data.session)setNotice("Check your email to confirm your account, then sign in.");}catch(e:any){setError(e.message)}finally{setAuthBusy(false)}};
+ const signIn=async(e:React.FormEvent)=>{e.preventDefault();setAuthBusy(true);setError("");try{const s=supabase();const redirectUrl=new URL(window.location.href);redirectUrl.hash="";const result=authMode==="signin"?await s.auth.signInWithPassword({email,password}):await s.auth.signUp({email,password,options:{emailRedirectTo:redirectUrl.toString()}});if(result.error)throw result.error;if(authMode==="signup"&&!result.data.session)setNotice("Check your email to confirm your account, then sign in.");}catch(e:any){setError(e.message)}finally{setAuthBusy(false)}};
   const sendPasswordReset=async(e:React.FormEvent)=>{e.preventDefault();setAuthBusy(true);setError("");setNotice("");try{const {error:e1}=await supabase().auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});if(e1)throw e1;setNotice("If an account exists for that email, a password reset link has been sent.");setAuthMode("signin");}catch(e:any){setError(e.message||"Could not send the password reset email.")}finally{setAuthBusy(false)}};
   const updatePassword=async(e:React.FormEvent)=>{e.preventDefault();if(password.length<8){setError("Use at least 8 characters for your new password.");return;}if(password!==confirmPassword){setError("Your passwords do not match.");return;}setAuthBusy(true);setError("");try{const {error:e1}=await supabase().auth.updateUser({password});if(e1)throw e1;await supabase().auth.signOut();if(window.location.hash.includes("type=recovery"))window.history.replaceState(null,"",window.location.pathname+window.location.search);setPassword("");setConfirmPassword("");setRecoveryMode(false);setAuthMode("signin");setNotice("Your password has been updated. Sign in with your new password.");}catch(e:any){setError(e.message||"Could not update your password.")}finally{setAuthBusy(false)}};
  const createBusiness=async(e:React.FormEvent)=>{e.preventDefault();if(!session)return;setBusinessBusy(true);setError("");try{const s=supabase();const {data:b,error:be}=await s.rpc("create_business",{p_name:businessName.trim()});if(be)throw be;setBusiness(b as Business);setNotice("Your business workspace is ready.");await loadWorkspace()}catch(e:any){setError(e.message)}finally{setBusinessBusy(false)}};
