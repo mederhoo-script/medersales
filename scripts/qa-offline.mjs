@@ -199,6 +199,7 @@ try {
   const sales = [];
   const saleItems = [];
   const expenses = [];
+  const stockHistory = [];
   const seenOperations = new Map();
   const expenseOperations = new Map();
   let invitationRequest = null;
@@ -272,6 +273,7 @@ try {
     if (path.endsWith("/products_catalog") && method === "GET") return send([product]);
     if (path.endsWith("/sales") && method === "GET") return send(sales);
     if (path.endsWith("/sale_items_catalog") && method === "GET") return send(saleItems);
+    if (path.endsWith("/stock_movements_catalog") && method === "GET") return send(stockHistory);
     if (path.endsWith("/expenses") && method === "GET") return send(expenses);
     if (path.endsWith("/customers") || path.endsWith("/suppliers")) return send([]);
 
@@ -320,6 +322,21 @@ try {
       if (!adjustmentOperations.has(body.p_client_operation_id)) {
         product.stock_quantity += Number(body.p_quantity_delta);
         adjustmentOperations.add(body.p_client_operation_id);
+        stockHistory.unshift({
+          id: "qa-movement-" + (stockHistory.length + 1),
+          business_id: businessId,
+          product_id: product.id,
+          product_name: product.name,
+          quantity_delta: Number(body.p_quantity_delta),
+          movement_type: "adjustment",
+          unit_cost: product.purchase_price,
+          reference_type: "manual_adjustment",
+          reference_id: null,
+          note: body.p_note || "Stock adjustment",
+          created_by: userId,
+          created_at: new Date().toISOString(),
+          client_operation_id: body.p_client_operation_id,
+        });
       }
       return send(product);
     }
@@ -464,6 +481,12 @@ try {
   await page.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
   assert.equal(adjustmentCalls, 1, "The offline stock adjustment should be submitted once.");
   assert.equal(product.stock_quantity, 14);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  await openMobileTab(page, "Inventory");
+  const movementBody = await page.locator("body").innerText();
+  assert.match(movementBody, /New delivery/);
+  assert.match(movementBody, /\+5/);
 
   // Offline expenses persist locally and are posted exactly once on reconnect.
   await context.setOffline(true);
