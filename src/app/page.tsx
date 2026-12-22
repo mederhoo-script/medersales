@@ -235,6 +235,20 @@ export default function Page(){
    else setNotice("Receipt is ready to print.");
   }catch(error:any){if(error?.name!=="AbortError")setError("Could not share this receipt.");}
  };
+ const submitVoidSale=async(e:React.FormEvent)=>{
+  e.preventDefault();
+  if(!business||!voidSaleId)return;
+  if(!navigator.onLine){setError("Connect to the internet before voiding a sale.");return;}
+  setLoading(true);setError("");
+  try{
+   const {data,error:e1}=await supabase().rpc("void_sale",{p_business_id:business.id,p_sale_id:voidSaleId,p_client_operation_id:crypto.randomUUID(),p_reason:voidReason.trim(),p_refund_method:refundMethod});
+   if(e1)throw e1;
+   setShowVoidSale(false);setVoidSaleId(null);setVoidReason("");setSelectedSaleId(null);
+   await loadWorkspace();
+   setNotice(Number(data?.refund_amount||0)>0?`Sale voided. ${money(Number(data.refund_amount))} refund recorded and ${data.items_restored} item line(s) returned to stock.`:`Sale voided and ${data?.items_restored||0} item line(s) returned to stock.`);
+  }catch(error:any){setError(error.message||"Could not void this sale.");}
+  finally{setLoading(false);}
+ };
  const receivePayment=async(e:React.FormEvent)=>{e.preventDefault();if(!business)return;if(!online){setError("Connect to the internet before recording a customer payment.");return;}const amount=Number(paymentAmount);if(!Number.isFinite(amount)||amount<=0){setError("Enter a valid payment amount.");return;}setLoading(true);setError("");try{const {data,error:e1}=await supabase().rpc("record_sale_payment",{p_business_id:business.id,p_sale_id:paymentSaleId,p_client_operation_id:crypto.randomUUID(),p_amount:amount,p_payment_method:paymentMethod});if(e1)throw e1;setSales(current=>current.map(s=>s.id===paymentSaleId?{...s,amount_paid:Number(data.amount_paid),payment_status:data.payment_status}:s));setShowPayment(false);setPaymentAmount("");setNotice("Customer payment recorded. Outstanding balance: "+money(Number(data.balance))+".");}catch(e:any){setError(e.message)}finally{setLoading(false)}};
  const adjustStock=async(e:React.FormEvent)=>{e.preventDefault();if(!business||!session)return;const delta=Number(stockDelta),product=products.find(p=>p.id===stockProductId);if(!Number.isFinite(delta)||delta===0){setError("Enter a non-zero stock quantity.");return;}if(!product){setError("Select a product before adjusting stock.");return;}if(Number(product.stock_quantity)+delta<0){setError("This adjustment would make stock negative.");return;}const operationId=crypto.randomUUID(),payload={product_id:stockProductId,quantity_delta:delta,note:stockNote.trim()||null};const queueAdjustment=async(message:string)=>{await putOperation({id:operationId,userId:session.user.id,businessId:business.id,type:"stock_adjustment",payload,createdAt:new Date().toISOString(),status:"pending"});setPending(await getOperations(business.id,session.user.id));setProducts(current=>current.map(p=>p.id===stockProductId?{...p,stock_quantity:Number(p.stock_quantity)+delta}:p));setShowStock(false);setStockDelta("");setStockNote("");setNotice(message);};setLoading(true);setError("");try{if(!navigator.onLine){await queueAdjustment("Stock adjustment saved on this device. Your inventory is updated locally and will sync when you're back online.");return;}const {data,error:e1}=await supabase().rpc("adjust_stock",{p_business_id:business.id,p_product_id:stockProductId,p_quantity_delta:delta,p_note:payload.note,p_client_operation_id:operationId});if(e1)throw e1;setProducts(current=>current.map(p=>p.id===stockProductId?data as Product:p));setShowStock(false);setStockDelta("");setStockNote("");setNotice("Stock adjustment saved.");}catch(e:any){if(isRetryableSyncError(e)){await queueAdjustment("The connection was interrupted. Your stock adjustment is saved locally and will sync when the server is reachable again.");}else setError(e.message||"Stock adjustment could not be saved.");}finally{setLoading(false)}};
  const inviteTeamMember=async(e:React.FormEvent)=>{
