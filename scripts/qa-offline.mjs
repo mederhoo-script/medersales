@@ -347,7 +347,7 @@ try {
   await openMobileTab(page, "Settings");
   await page.getByRole("heading", { name: "Team & access" }).waitFor();
   await page.getByLabel("Team member email").fill("manager-qa@medersales.test");
-  await page.getByLabel("Role", { exact: true }).selectOption("manager");
+  await page.locator(".team-invite-form select").selectOption("manager");
   await page.getByRole("button", { name: "Create invitation link" }).click();
   await page.getByLabel("Share this secure invitation link").waitFor();
   const invitationLink = await page.getByLabel("Share this secure invitation link").inputValue();
