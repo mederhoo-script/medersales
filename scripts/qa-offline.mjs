@@ -201,6 +201,9 @@ try {
   const expenses = [];
   const seenOperations = new Map();
   const expenseOperations = new Map();
+  let invitationRequest = null;
+  let roleChangeRequest = null;
+  let suspendMemberRequest = null;
   let rpcCalls = 0;
   let adjustmentCalls = 0;
   let expenseCalls = 0;
@@ -224,22 +227,50 @@ try {
     });
 
     if (path.endsWith("/business_memberships")) {
-      return send({
+      const baseMembership = {
         business_id: businessId,
+        role: "owner",
+        user_id: userId,
+        member_email: "offline-qa@medersales.test",
+        status: "active",
+        created_at: new Date().toISOString(),
         businesses: {
           id: businessId,
           name: "QA Store",
           currency_code: "NGN",
           timezone: "Africa/Lagos",
         },
-      });
+      };
+      const params = new URL(request.url()).searchParams;
+      if (params.has("business_id")) {
+        return send([baseMembership, {
+          ...baseMembership,
+          user_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          member_email: "cashier-qa@medersales.test",
+          role: "cashier",
+        }]);
+      }
+      return send([baseMembership]);
     }
+    if (path.endsWith("/business_invitations")) return send([]);
     if (path.endsWith("/products") && method === "GET") return send([product]);
     if (path.endsWith("/sales") && method === "GET") return send(sales);
     if (path.endsWith("/sale_items") && method === "GET") return send(saleItems);
     if (path.endsWith("/expenses") && method === "GET") return send(expenses);
     if (path.endsWith("/customers") || path.endsWith("/suppliers")) return send([]);
 
+    if (path.endsWith("/rpc/create_business_invitation") && method === "POST") {
+      invitationRequest = request.postDataJSON();
+      return send([{ invitation_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", expires_at: new Date(Date.now() + 7 * 86400000).toISOString() }]);
+    }
+    if (path.endsWith("/rpc/change_business_member_role") && method === "POST") {
+      roleChangeRequest = request.postDataJSON();
+      return send(null);
+    }
+    if (path.endsWith("/rpc/suspend_business_member") && method === "POST") {
+      suspendMemberRequest = request.postDataJSON();
+      return send(null);
+    }
     if (path.endsWith("/rpc/record_expense") && method === "POST") {
       expenseCalls += 1;
       const body = request.postDataJSON();
@@ -311,6 +342,26 @@ try {
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.getByText("Updating workspace…").waitFor({ state: "hidden" });
+
+  // Owner team management: create a secure invitation, change a role, and suspend a member.
+  await openMobileTab(page, "Settings");
+  await page.getByRole("heading", { name: "Team & access" }).waitFor();
+  await page.getByLabel("Team member email").fill("manager-qa@medersales.test");
+  await page.getByLabel("Role", { exact: true }).selectOption("manager");
+  await page.getByRole("button", { name: "Create invitation link" }).click();
+  await page.getByLabel("Share this secure invitation link").waitFor();
+  const invitationLink = await page.getByLabel("Share this secure invitation link").inputValue();
+  assert.match(invitationLink, /[?&]invite=[a-f0-9]{64}/);
+  assert.equal(invitationRequest?.p_role, "manager");
+  assert.equal(invitationRequest?.p_email, "manager-qa@medersales.test");
+  await page.getByLabel("Role for cashier-qa@medersales.test").selectOption("manager");
+  await page.getByText("Team member role updated.").waitFor();
+  assert.equal(roleChangeRequest?.p_role, "manager");
+  await page.getByRole("button", { name: "Suspend" }).click();
+  await page.getByText("Team member access has been suspended.").waitFor();
+  assert.equal(suspendMemberRequest?.p_user_id, "dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+  await openMobileTab(page, "Overview");
+
   await openMobileTab(page, "Inventory");
   await page.getByRole("button", { name: "Add product", exact: true }).first().click();
   await page.getByLabel("Barcode").fill("4006381333931");
