@@ -155,6 +155,14 @@ try {
   assert.equal(recoveryLogoutRequests, 1, "The recovery flow should close the session after updating the password.");
   await recoveryContext.close();
 
+  // Expired recovery links must return the user to the reset form with guidance.
+  const expiredLinkContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const expiredLinkPage = await expiredLinkContext.newPage();
+  await expiredLinkPage.goto(`${baseUrl}/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&type=recovery`, { waitUntil: "load" });
+  await expiredLinkPage.getByRole("heading", { name: "Reset your password." }).waitFor();
+  await expiredLinkPage.getByText("Email link is invalid or has expired").waitFor();
+  await expiredLinkContext.close();
+
   const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const businessId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   const productId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
