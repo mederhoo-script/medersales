@@ -461,7 +461,7 @@ try {
   await openMobileTab(page, "Sales");
   assert.match(await page.locator("body").innerText(), /PENDING-/);
   await openMobileTab(page, "Inventory");
-  assert.match(await page.locator("body").innerText(), /9 piece/);
+  assert.match(await page.locator("body").innerText(), /9 kg/);
 
   // Reconnect syncs exactly once.
   await context.setOffline(false);
