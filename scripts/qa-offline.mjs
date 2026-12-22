@@ -392,7 +392,8 @@ try {
   await page.getByRole("button", { name: "Add product", exact: true }).first().click();
   await page.getByLabel("Barcode").fill("4006381333931");
   await page.getByRole("button", { name: "Find", exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('input[placeholder="e.g. 50kg Rice"]')?.value === "QA Tomato Sauce QA Brand 500 g");
+  await page.waitForFunction(() => document.querySelector('input[placeholder="e.g. 50kg Rice"]')?.value === "QA Tomato Sauce");
+  assert.equal(await page.getByLabel("Brand").inputValue(), "QA Brand");
   assert.ok(barcodeLookupUrl?.includes("4006381333931"), "The barcode should be checked against the public product catalogue.");
   await page.getByLabel("Product name").fill("QA Photo Product");
   await page.getByLabel("Category").fill("Drinks");
