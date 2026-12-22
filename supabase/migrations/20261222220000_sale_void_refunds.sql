@@ -28,8 +28,8 @@ CREATE TABLE public.sale_refund_items (
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT sale_refund_items_business_id_refund_id_fkey
     FOREIGN KEY (business_id,refund_id) REFERENCES public.sale_refunds(business_id,id) ON DELETE RESTRICT,
-  CONSTRAINT sale_refund_items_business_id_sale_item_id_fkey
-    FOREIGN KEY (business_id,sale_item_id) REFERENCES public.sale_items(business_id,id) ON DELETE RESTRICT,
+  CONSTRAINT sale_refund_items_sale_item_id_fkey
+    FOREIGN KEY (sale_item_id) REFERENCES public.sale_items(id) ON DELETE RESTRICT,
   CONSTRAINT sale_refund_items_business_id_product_id_fkey
     FOREIGN KEY (business_id,product_id) REFERENCES public.products(business_id,id) ON DELETE RESTRICT,
   CONSTRAINT sale_refund_items_business_refund_sale_item_key
