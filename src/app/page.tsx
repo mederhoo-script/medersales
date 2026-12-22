@@ -70,8 +70,9 @@ export default function Page(){
  const [supplierName,setSupplierName]=useState(""),[supplierPhone,setSupplierPhone]=useState(""),[supplierEmail,setSupplierEmail]=useState("");
 
  useEffect(()=>{
-  const s=supabase();
+  // Capture the callback fragment before createClient initializes and consumes it.
   const authParams=new URLSearchParams(window.location.hash.replace(/^#/,""));
+  const s=supabase();
   const cleanAuthHash=()=>{if(window.location.hash)window.history.replaceState(null,"",window.location.pathname+window.location.search);};
   s.auth.getSession().then(({data,error:sessionError})=>{
    setSession(data.session);
