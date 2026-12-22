@@ -204,6 +204,9 @@ try {
   let invitationRequest = null;
   let roleChangeRequest = null;
   let suspendMemberRequest = null;
+  let productCreateRequest = null;
+  let productMetadataRequest = null;
+  let storageUploadPath = null;
   let rpcCalls = 0;
   let adjustmentCalls = 0;
   let expenseCalls = 0;
@@ -215,6 +218,19 @@ try {
   await page.addInitScript(({ storageKey, value }) => {
     localStorage.setItem(storageKey, JSON.stringify(value));
   }, { storageKey: `sb-${projectRef}-auth-token`, value: session });
+
+  await page.route("**/storage/v1/object/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname.includes("/object/public/")) {
+      return route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp8sAAAAASUVORK5CYII=", "base64") });
+    }
+    if (request.method() === "POST") {
+      storageUploadPath = url.pathname;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ Key: url.pathname.split("/object/")[1] }) });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
+  });
 
   await page.route("**/rest/v1/**", async (route) => {
     const request = route.request();
@@ -269,6 +285,16 @@ try {
     }
     if (path.endsWith("/rpc/suspend_business_member") && method === "POST") {
       suspendMemberRequest = request.postDataJSON();
+      return send(null);
+    }
+    if (path.endsWith("/rpc/add_product") && method === "POST") {
+      productCreateRequest = request.postDataJSON();
+      product = { ...product, id: "12121212-1212-4121-8121-121212121212", name: productCreateRequest.p_name, barcode: productCreateRequest.p_barcode, sku: productCreateRequest.p_sku, purchase_price: productCreateRequest.p_purchase_price, selling_price: productCreateRequest.p_selling_price, stock_quantity: productCreateRequest.p_quantity, low_stock_threshold: productCreateRequest.p_low_stock_threshold, unit: productCreateRequest.p_unit, category: null, brand: null, image_url: null };
+      return send(product);
+    }
+    if (path.endsWith("/rpc/set_product_metadata") && method === "POST") {
+      productMetadataRequest = request.postDataJSON();
+      product = { ...product, category: productMetadataRequest.p_category, brand: productMetadataRequest.p_brand, image_url: productMetadataRequest.p_image_path };
       return send(null);
     }
     if (path.endsWith("/rpc/record_expense") && method === "POST") {
@@ -368,7 +394,25 @@ try {
   await page.getByRole("button", { name: "Find", exact: true }).click();
   await page.waitForFunction(() => document.querySelector('input[placeholder="e.g. 50kg Rice"]')?.value === "QA Tomato Sauce QA Brand 500 g");
   assert.ok(barcodeLookupUrl?.includes("4006381333931"), "The barcode should be checked against the public product catalogue.");
-  await page.locator(".modal-card .modal-title .icon-button").click();
+  await page.getByLabel("Product name").fill("QA Photo Product");
+  await page.getByLabel("Category").fill("Drinks");
+  await page.getByLabel("Brand").fill("QA Brand");
+  await page.getByLabel("Purchase price (₦)").fill("500");
+  await page.getByLabel("Selling price (₦)").fill("750");
+  await page.getByLabel("Opening quantity").fill("12");
+  await page.getByLabel("Low-stock alert at").fill("3");
+  await page.getByLabel("Product photo (optional)").setInputFiles({
+    name: "qa-product.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp8sAAAAASUVORK5CYII=", "base64"),
+  });
+  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByText("QA Photo Product").waitFor();
+  assert.equal(productCreateRequest?.p_name, "QA Photo Product");
+  assert.equal(productMetadataRequest?.p_category, "Drinks");
+  assert.equal(productMetadataRequest?.p_brand, "QA Brand");
+  assert.match(productMetadataRequest?.p_image_path || "", new RegExp("^" + businessId + "/"));
+  assert.ok(storageUploadPath?.includes("/product-images/" + businessId + "/"));
   await openMobileTab(page, "Overview");
 
   // Offline sale must survive a hard reload and update the local stock view.
