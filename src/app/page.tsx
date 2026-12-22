@@ -69,7 +69,35 @@ export default function Page(){
  const [customerName,setCustomerName]=useState(""),[customerPhone,setCustomerPhone]=useState(""),[customerEmail,setCustomerEmail]=useState("");
  const [supplierName,setSupplierName]=useState(""),[supplierPhone,setSupplierPhone]=useState(""),[supplierEmail,setSupplierEmail]=useState("");
 
- useEffect(()=>{const s=supabase();s.auth.getSession().then(({data})=>{setSession(data.session);setBoot(false)}).catch(e=>{setError(e.message);setBoot(false)});const {data:{subscription}}=s.auth.onAuthStateChange((event,next)=>{setSession(next);if(event==="PASSWORD_RECOVERY")setRecoveryMode(true);if(event==="SIGNED_OUT")setRecoveryMode(false)});return()=>subscription.unsubscribe()},[]);
+ useEffect(()=>{
+  const s=supabase();
+  const authParams=new URLSearchParams(window.location.hash.replace(/^#/,""));
+  const cleanAuthHash=()=>{if(window.location.hash)window.history.replaceState(null,"",window.location.pathname+window.location.search);};
+  s.auth.getSession().then(({data,error:sessionError})=>{
+   setSession(data.session);
+   const isRecovery=authParams.get("type")==="recovery";
+   const authError=authParams.get("error_description")||authParams.get("error");
+   if(authError){
+    setAuthMode(isRecovery?"forgot":"signin");
+    setError(authError);
+    cleanAuthHash();
+   }else if(isRecovery){
+    if(data.session){setRecoveryMode(true);cleanAuthHash();}
+    else{
+     setAuthMode("forgot");
+     setError("This password reset link is invalid or expired. Request a new one.");
+     cleanAuthHash();
+    }
+   }else if(sessionError)setError(sessionError.message);
+   setBoot(false);
+  }).catch(e=>{setError(e.message);setBoot(false)});
+  const {data:{subscription}}=s.auth.onAuthStateChange((event,next)=>{
+   setSession(next);
+   if(event==="PASSWORD_RECOVERY")setRecoveryMode(true);
+   if(event==="SIGNED_OUT")setRecoveryMode(false);
+  });
+  return()=>subscription.unsubscribe();
+ },[]);
  useEffect(()=>{const update=()=>{const connected=navigator.onLine;setOnline(connected);if(connected)setSyncRetry(value=>value+1)};const wake=()=>{if(document.visibilityState==="visible"&&navigator.onLine)setSyncRetry(value=>value+1)};update();addEventListener("online",update);addEventListener("offline",update);addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{removeEventListener("online",update);removeEventListener("offline",update);removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)}},[]);
  const loadWorkspace=useCallback(async()=>{
   if(!session)return;setLoading(true);setError("");
