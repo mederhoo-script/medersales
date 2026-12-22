@@ -253,9 +253,9 @@ try {
       return send([baseMembership]);
     }
     if (path.endsWith("/business_invitations")) return send([]);
-    if (path.endsWith("/products") && method === "GET") return send([product]);
+    if (path.endsWith("/products_catalog") && method === "GET") return send([product]);
     if (path.endsWith("/sales") && method === "GET") return send(sales);
-    if (path.endsWith("/sale_items") && method === "GET") return send(saleItems);
+    if (path.endsWith("/sale_items_catalog") && method === "GET") return send(saleItems);
     if (path.endsWith("/expenses") && method === "GET") return send(expenses);
     if (path.endsWith("/customers") || path.endsWith("/suppliers")) return send([]);
 
@@ -505,7 +505,7 @@ try {
         businesses: { id: businessId, name: "QA Store", currency_code: "NGN", timezone: "Africa/Lagos" },
       }]);
     }
-    if (path.endsWith("/products") && request.method() === "GET") return send([product]);
+    if (path.endsWith("/products_catalog") && request.method() === "GET") return send([{ ...product, purchase_price: null }]);
     if (path.endsWith("/sales") || path.endsWith("/sale_items") || path.endsWith("/expenses") || path.endsWith("/customers") || path.endsWith("/suppliers") || path.endsWith("/stock_movements")) return send([]);
     return send([]);
   });
@@ -564,7 +564,7 @@ try {
         businesses: { id: inviteBusinessId, name: "Invited Store", currency_code: "NGN", timezone: "Africa/Lagos" },
       }] : []);
     }
-    if (path.endsWith("/products") || path.endsWith("/sales") || path.endsWith("/sale_items") || path.endsWith("/expenses") || path.endsWith("/customers") || path.endsWith("/suppliers") || path.endsWith("/stock_movements")) return send([]);
+    if (path.endsWith("/products_catalog") || path.endsWith("/sales") || path.endsWith("/sale_items_catalog") || path.endsWith("/expenses") || path.endsWith("/customers") || path.endsWith("/suppliers") || path.endsWith("/stock_movements")) return send([]);
     return send([]);
   });
   await invitePage.goto(`${baseUrl}/?invite=${inviteToken}`, { waitUntil: "load" });
