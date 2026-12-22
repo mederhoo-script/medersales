@@ -109,9 +109,11 @@ try {
   let recoveryLogoutRequests = 0;
   await recoveryPage.route(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/**`, async (route) => {
     const request = route.request();
-    if (request.url().includes("/user") && request.method() === "PUT") {
-      passwordUpdateRequests += 1;
-      passwordUpdatePayload = request.postDataJSON();
+    if (request.url().includes("/user")) {
+      if (request.method() === "PUT") {
+        passwordUpdateRequests += 1;
+        passwordUpdatePayload = request.postDataJSON();
+      }
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
         id: recoveryUserId,
         aud: "authenticated",
