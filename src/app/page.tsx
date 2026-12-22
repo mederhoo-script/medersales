@@ -38,7 +38,7 @@ function applyPending(products:Product[],sales:Sale[],expenses:Expense[],ops:Loc
   }
  }
  const adjusted=products.map(product=>{const sold=quantities.get(product.id)||0,delta=adjustments.get(product.id)||0;return sold||delta?{...product,stock_quantity:Math.max(0,Number(product.stock_quantity)-sold+delta)}:product;});
- const pendingSales=ops.filter(op=>op.type==="sale"&&!committedOperationIds.has(op.id)).map(op=>{const items=(op.payload.items||[]) as Array<{quantity:number;unit_price:number}>;const total=Math.max(0,items.reduce((sum,item)=>sum+Number(item.quantity)*Number(item.unit_price),0)-Number(op.payload.discount||0));return {id:"offline-"+op.id,receipt_number:"PENDING-"+op.id.slice(0,6).toUpperCase(),total,amount_paid:Number(op.payload.amount_paid||0),payment_status:op.status==="conflict"?"sync conflict":"pending sync",sold_at:op.createdAt,customer_id:(op.payload.customer_id as string|null)||null} as Sale;});
+ const pendingSales=ops.filter(op=>op.type==="sale"&&!committedOperationIds.has(op.id)).map(op=>{const items=(op.payload.items||[]) as Array<{quantity:number;unit_price:number}>;const total=Math.max(0,items.reduce((sum,item)=>sum+Number(item.quantity)*Number(item.unit_price),0)-Number(op.payload.discount||0));return {id:"offline-"+op.id,receipt_number:"PENDING-"+op.id.slice(0,6).toUpperCase(),total,amount_paid:Number(op.payload.amount_paid||0),payment_status:op.status==="conflict"?"sync conflict":"pending sync",sold_at:op.createdAt,customer_id:(op.payload.customer_id as string|null)||null,status:"completed"} as Sale;});
  const pendingExpenses=ops.filter(op=>op.type==="expense"&&!committedOperationIds.has(op.id)).map(op=>({id:"offline-"+op.id,title:String(op.payload.title||"Expense"),category:String(op.payload.category||"General"),amount:Number(op.payload.amount||0),spent_at:op.createdAt,payment_method:"pending sync"} as Expense));
  return {products:adjusted,sales:[...pendingSales,...sales],expenses:[...pendingExpenses,...expenses]};
 }
@@ -49,6 +49,7 @@ function applyPendingSaleItems(saleItems:SaleItem[],ops:LocalOperation[],product
  const pendingItems=pendingOps.flatMap(op=>((op.payload.items||[]) as Array<{product_id:string;quantity:number;unit_price:number;unit_cost?:number;product_name_snapshot?:string}>).map((item,index)=>({
   id:`offline-${op.id}-${index}`,
   sale_id:`offline-${op.id}`,
+  product_id:item.product_id,
   product_name_snapshot:item.product_name_snapshot||productById.get(item.product_id)?.name||"Product",
   quantity:Number(item.quantity||0),
   unit_price:Number(item.unit_price||0),
