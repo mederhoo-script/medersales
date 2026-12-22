@@ -460,6 +460,10 @@ try {
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(page, "Sales");
   assert.match(await page.locator("body").innerText(), /PENDING-/);
+  await page.getByRole("button", { name: /View receipt PENDING-/ }).first().click();
+  await page.locator(".receipt-print").getByText("QA Photo Product").waitFor();
+  assert.match(await page.locator(".receipt-print").innerText(), /1 kg/);
+  await page.getByRole("button", { name: "Close receipt" }).click();
   await openMobileTab(page, "Inventory");
   assert.match(await page.locator("body").innerText(), /9 kg/);
 
