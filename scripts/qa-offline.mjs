@@ -367,7 +367,7 @@ try {
         sold_at: new Date().toISOString(),
         customer_id: body.p_customer_id || null,
       };
-      for (const item of items) saleItems.unshift({ id: `qa-item-${saleItems.length + 1}`, sale_id: sale.id, product_name_snapshot: product.name, quantity: item.quantity, unit_price: item.unit_price, unit_cost: Number(item.unit_cost ?? product.purchase_price), line_total: item.quantity * item.unit_price });
+      for (const item of items) saleItems.unshift({ id: `qa-item-${saleItems.length + 1}`, sale_id: sale.id, product_name_snapshot: product.name, quantity: item.quantity, unit_price: item.unit_price, unit_cost: Number(item.unit_cost ?? product.purchase_price), line_total: item.quantity * item.unit_price, product_unit: product.unit });
       sales.unshift(sale);
       const result = {
         sale_id: sale.id,
