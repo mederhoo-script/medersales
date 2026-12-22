@@ -397,8 +397,8 @@ try {
   await page.getByLabel("Product name").fill("QA Photo Product");
   await page.getByLabel("Category").fill("Drinks");
   await page.getByLabel("Brand").fill("QA Brand");
-  await page.getByLabel("Purchase price (₦)").fill("500");
-  await page.getByLabel("Selling price (₦)").fill("750");
+  await page.getByLabel("Purchase price (₦)").fill("1000");
+  await page.getByLabel("Selling price (₦)").fill("1500");
   await page.getByLabel("Opening quantity").fill("10");
   await page.getByLabel("Low-stock alert at").fill("3");
   await page.getByLabel("Product photo (optional)").setInputFiles({
