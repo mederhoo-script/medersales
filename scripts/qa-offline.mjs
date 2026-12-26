@@ -38,15 +38,12 @@ async function openSale(page) {
 }
 
 async function openMobileTab(page, tab) {
-  const menu = page.getByRole("button", { name: "Open navigation menu" });
-  if (await menu.isVisible().catch(() => false)) {
-    await menu.click();
-    await page.locator(".mobile-drawer").getByRole("button", { name: tab, exact: true }).click();
-    return;
+  const menu = page.locator(".mobile-menu");
+  if (!(await menu.isVisible().catch(() => false))) {
+    throw new Error("Mobile navigation menu is not visible at the configured 390px viewport.");
   }
-  // WebKit's desktop browser context does not emulate the mobile menu toggle;
-  // use the visible responsive navigation item at the same viewport width.
-  await page.getByRole("button", { name: tab, exact: true }).first().click();
+  await menu.click();
+  await page.locator(".mobile-drawer").getByRole("button", { name: tab, exact: true }).click();
 }
 
 try {
@@ -57,10 +54,13 @@ try {
   browser = await browserType.launch(browserName === "chromium" ? { headless: true, args: ["--no-sandbox"] } : { headless: true });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    isMobile: true,
+    ...(browserName === "chromium" ? { isMobile: true, deviceScaleFactor: 2 } : {}),
     serviceWorkers: "allow",
   });
   const page = await context.newPage();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const viewportWidth = await page.evaluate(() => window.innerWidth);
+  assert.ok(viewportWidth <= 600, `Expected a mobile viewport, got ${viewportWidth}px`);
   page.setDefaultTimeout(15_000);
   let barcodeLookupUrl = null;
   await page.route("**/api/v2/product/**", async (route) => {
