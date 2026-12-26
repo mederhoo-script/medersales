@@ -879,6 +879,14 @@ try {
   await multiPage.addInitScript(({ storageKey, value }) => {
     localStorage.setItem(storageKey, JSON.stringify(value));
   }, { storageKey: `sb-${projectRef}-auth-token`, value: multiSession });
+  const firstProduct = { id: "33333333-3333-4333-8333-333333333333", name: "First Store QA Product", barcode: null, sku: "FIRST-QA", purchase_price: 100, selling_price: 150, stock_quantity: 10, low_stock_threshold: 2, unit: "piece", category: null, brand: null, image_url: null };
+  const accountBSession = { ...multiSession, access_token: "qa-account-b-access-token", refresh_token: "qa-account-b-refresh-token", user: { ...multiSession.user, id: "88888888-8888-4888-8888-888888888888", email: "second-account-qa@medersales.test" } };
+  const offlineAdjustmentRequests = [];
+  const readStoredOperations = async () => multiPage.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open("medersales-local-v2");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => { const db = request.result; const tx = db.transaction("operations", "readonly"); const read = tx.objectStore("operations").getAll(); read.onsuccess = () => resolve(read.result); read.onerror = () => reject(read.error); tx.oncomplete = () => db.close(); };
+  }));
   await multiContext.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -904,26 +912,66 @@ try {
       return send([first, second]);
     }
     if (path.endsWith("/business_invitations")) return send([]);
-    if (path.endsWith("/products_catalog")) return send([]);
+    if (path.endsWith("/products_catalog")) return send(params.get("business_id") === businessId ? [firstProduct] : []);
+    if (path.endsWith("/rpc/adjust_stock") && request.method() === "POST") {
+      const payload = request.postDataJSON(); offlineAdjustmentRequests.push(payload);
+      firstProduct.stock_quantity += Number(payload.p_quantity_delta || 0);
+      return send(firstProduct);
+    }
     if (path.endsWith("/sales") || path.endsWith("/sale_items_catalog") || path.endsWith("/expenses") || path.endsWith("/customers") || path.endsWith("/suppliers") || path.endsWith("/stock_movements")) return send([]);
     return send([]);
   });
   await multiPage.goto(baseUrl, { waitUntil: "load" });
   await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
-  if (browserName !== "webkit") {
-    await multiPage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-    await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
-  }
+  if (browserName !== "webkit") { await multiPage.waitForFunction(() => Boolean(navigator.serviceWorker.controller)); await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor(); }
+  // Cache both workspaces before testing offline switching.
   await multiPage.getByRole("button", { name: "Open navigation menu" }).click();
   await multiPage.locator(".mobile-business-list").getByRole("button", { name: /Second Store/ }).click();
   await multiPage.getByText("SECOND STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(multiPage, "Settings");
   await multiPage.getByText("You have manager access to this business.").waitFor();
+  await multiPage.getByRole("button", { name: "Open navigation menu" }).click();
+  await multiPage.locator(".mobile-business-list").getByRole("button", { name: /First Store/ }).click();
+  await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
+  // Queue a first-store stock adjustment while offline.
+  await multiContext.setOffline(true);
+  await openMobileTab(multiPage, "Inventory");
+  await multiPage.getByRole("button", { name: "Adjust stock" }).first().click();
+  await multiPage.getByLabel(/Quantity change/).fill("5");
+  await multiPage.getByLabel("Reason").fill("Offline first-store delivery");
+  await multiPage.getByRole("button", { name: "Save adjustment" }).click();
+  await multiPage.getByText(/Stock adjustment saved on this device/).waitFor();
+  assert.match(await multiPage.locator(".sync-indicator").innerText(), /1 pending/);
+  let queued = await readStoredOperations();
+  assert.equal(queued.length, 1); assert.equal(queued[0].userId, multiSession.user.id); assert.equal(queued[0].businessId, businessId);
+  // Switch businesses offline. The second store must not see or sync first-store work.
+  await multiPage.getByRole("button", { name: "Open navigation menu" }).click();
+  await multiPage.locator(".mobile-business-list").getByRole("button", { name: /Second Store/ }).click();
+  await multiPage.getByText("SECOND STORE · LIVE WORKSPACE").waitFor();
+  assert.doesNotMatch(await multiPage.locator(".sync-indicator").innerText(), /1 pending/);
+  await multiContext.setOffline(false); await delay(500);
+  assert.equal(offlineAdjustmentRequests.length, 0, "First-store work must not sync while the second store is active.");
+  // Change accounts in the same browser profile; the queued operation must remain isolated.
+  await multiPage.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: "sb-" + projectRef + "-auth-token", value: accountBSession });
+  await multiPage.reload({ waitUntil: "domcontentloaded" });
+  await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor(); await delay(500);
+  assert.equal(offlineAdjustmentRequests.length, 0, "Another account must not sync the first account’s queued work.");
+  queued = await readStoredOperations(); assert.equal(queued.length, 1); assert.equal(queued[0].userId, multiSession.user.id); assert.equal(queued[0].status, "pending");
+  // Restore the original account and verify one sync to the original business.
+  await multiPage.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: "sb-" + projectRef + "-auth-token", value: multiSession });
+  await multiPage.reload({ waitUntil: "domcontentloaded" });
+  await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
+  await multiPage.waitForFunction(() => offlineAdjustmentRequests.length === 1);
+  assert.equal(offlineAdjustmentRequests.length, 1); assert.equal(offlineAdjustmentRequests[0].p_business_id, businessId);
+  assert.equal(offlineAdjustmentRequests[0].p_product_id, firstProduct.id); assert.equal(offlineAdjustmentRequests[0].p_quantity_delta, 5);
+  await multiPage.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
+  assert.equal((await readStoredOperations()).length, 0);
+  await openMobileTab(multiPage, "Settings"); await multiPage.getByText("You have owner access to this business.").waitFor();
   await openMobileTab(multiPage, "Inventory");
   assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 3);
   await multiContext.close();
 
-  console.log("MederSales offline, auth, inventory, sales, customer payments, refunds, date-filtered reports, team invitations, multi-business switching, and role-based UI QA passed.");
+  console.log("MederSales offline, auth, inventory, sales, customer payments, refunds, date-filtered reports, team invitations, offline business/account isolation, multi-business switching, and role-based UI QA passed.");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
