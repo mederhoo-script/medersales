@@ -22,8 +22,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install Chromium and WebKit
+        run: npx playwright install --with-deps chromium webkit
       - name: Type-check
         run: npx tsc --noEmit
       - name: Production build
@@ -34,6 +34,12 @@ jobs:
       - name: Offline and sync browser regression tests
         run: npm run test:e2e
         env:
+          NEXT_PUBLIC_SUPABASE_URL: https://qa-project.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      - name: Safari and iOS WebKit offline regression tests
+        run: npm run test:e2e
+        env:
+          QA_BROWSER: webkit
           NEXT_PUBLIC_SUPABASE_URL: https://qa-project.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
       - name: Dependency audit
