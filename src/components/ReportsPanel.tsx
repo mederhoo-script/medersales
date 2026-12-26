@@ -71,6 +71,7 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
     let active = true;
     setLoading(true);
     setError("");
+    setReport(null);
     void (async () => {
       try {
         const { data, error: queryError } = await supabase().rpc("get_business_report", {
