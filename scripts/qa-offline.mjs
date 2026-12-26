@@ -255,8 +255,12 @@ try {
   let conflictMode = false;
 
   const projectRef = new URL(env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
-  await page.addInitScript(({ storageKey, value }) => {
-    localStorage.setItem(storageKey, JSON.stringify(value));
+  await context.addInitScript(({ storageKey, value }) => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(value));
+    } catch (error) {
+      window.__qaStorageError = String(error);
+    }
   }, { storageKey: `sb-${projectRef}-auth-token`, value: session });
 
   await page.route("**/storage/v1/object/**", async (route) => {
@@ -474,7 +478,19 @@ try {
   await page.goto(baseUrl, { waitUntil: "load" });
   const viewportWidth = await page.evaluate(() => window.innerWidth);
   assert.ok(viewportWidth <= 600, `Expected a mobile viewport after document load, got ${viewportWidth}px`);
-  await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  try {
+    await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      body: document.body.innerText.slice(0, 1800),
+      storageKeys: Object.keys(localStorage),
+      authTokenPresent: Object.keys(localStorage).some((key) => key.endsWith("-auth-token")),
+      storageError: window.__qaStorageError || null,
+      authShell: Boolean(document.querySelector(".auth-shell")),
+      appShell: Boolean(document.querySelector(".app-shell")),
+    })).catch(() => null);
+    throw new Error(`Workspace did not load in ${process.env.QA_BROWSER || "chromium"}: ${JSON.stringify(diagnostic)}; ${error}`);
+  }
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.getByText("Updating workspace…").waitFor({ state: "hidden" });
 
