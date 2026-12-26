@@ -223,6 +223,13 @@ try {
   await expiredLinkPage.goto(`${baseUrl}/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&type=recovery`, { waitUntil: "load" });
   await expiredLinkPage.getByRole("heading", { name: "Reset your password." }).waitFor();
   await expiredLinkPage.getByText("Email link is invalid or has expired").waitFor();
+  // Supabase PKCE verification errors are returned as query parameters, not only fragments.
+  await expiredLinkPage.goto(`${baseUrl}/?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&type=recovery`, { waitUntil: "load" });
+  await expiredLinkPage.getByRole("heading", { name: "Reset your password." }).waitFor();
+  await expiredLinkPage.getByText("Email link is invalid or has expired").waitFor();
+  const cleanedRecoveryUrl = new URL(expiredLinkPage.url());
+  assert.equal(cleanedRecoveryUrl.searchParams.has("error_description"), false, "Expired recovery errors should be removed from the URL.");
+  assert.equal(cleanedRecoveryUrl.searchParams.has("type"), false, "Recovery callback metadata should be removed from the URL.");
   await expiredLinkContext.close();
   }
 
