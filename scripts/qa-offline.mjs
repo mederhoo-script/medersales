@@ -211,6 +211,7 @@ try {
   let rpcCalls = 0;
   let adjustmentCalls = 0;
   let expenseCalls = 0;
+  const reportRequests = [];
   const adjustmentOperations = new Set();
   let failNext = false;
   let conflictMode = false;
@@ -299,6 +300,23 @@ try {
       product = { ...product, category: productMetadataRequest.p_category, brand: productMetadataRequest.p_brand, image_url: productMetadataRequest.p_image_path, unit: productMetadataRequest.p_unit };
       return send(null);
     }
+    if (path.endsWith("/rpc/get_business_report") && method === "POST") {
+      const body = request.postDataJSON();
+      reportRequests.push(body);
+      const completed = sales.filter((sale) => sale.status === "completed");
+      const completedIds = new Set(completed.map((sale) => sale.id));
+      const salesTotal = completed.reduce((sum, sale) => sum + Number(sale.total), 0);
+      const amountCollected = completed.reduce((sum, sale) => sum + Number(sale.amount_paid || 0), 0);
+      const outstanding = completed.reduce((sum, sale) => sum + Math.max(0, Number(sale.total) - Number(sale.amount_paid || 0)), 0);
+      const cost = saleItems.filter((item) => completedIds.has(item.sale_id)).reduce((sum, item) => sum + Number(item.unit_cost || 0) * Number(item.quantity), 0);
+      const expensesTotal = expenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
+      const productItems = saleItems.filter((item) => completedIds.has(item.sale_id));
+      const productQuantity = productItems.reduce((sum, item) => sum + Number(item.quantity), 0);
+      const productRevenue = productItems.reduce((sum, item) => sum + Number(item.line_total), 0);
+      const daily = completed.length ? [{ date: new Date(completed[0].sold_at).toISOString().slice(0, 10), sales: salesTotal, transactions: completed.length }] : [];
+      return send({ from_date: body.p_from_date, to_date: body.p_to_date, timezone: "Africa/Lagos", sales_total: salesTotal, sales_count: completed.length, amount_collected: amountCollected, outstanding_balance: outstanding, expenses_total: expensesTotal, expense_count: expenses.length, refunds_total: 0, refund_count: 0, cost_of_goods_sold: cost, gross_profit: salesTotal - cost, net_profit: salesTotal - cost - expensesTotal, daily_sales: daily, top_products: productQuantity ? [{ product_id: product.id, product_name: product.name, quantity_sold: productQuantity, revenue: productRevenue }] : [] });
+    }
+
     if (path.endsWith("/rpc/record_expense") && method === "POST") {
       expenseCalls += 1;
       const body = request.postDataJSON();
@@ -530,9 +548,22 @@ try {
   assert.equal(sales.length, 2);
   assert.equal(product.stock_quantity, 13);
   await openMobileTab(page, "Reports");
+  await page.getByRole("heading", { name: "Business performance" }).waitFor();
+  await page.getByText("Gross profit", { exact: true }).waitFor();
   const reportText = await page.locator("body").innerText();
-  assert.match(reportText, /Recent gross profit[\s\S]*₦1,000/);
-  assert.match(reportText, /Estimated net profit[\s\S]*-₦1,500/);
+  assert.match(reportText, /Gross profit[\s\S]*₦1,000/);
+  assert.match(reportText, /Net profit[\s\S]*-₦1,500/);
+  assert.match(reportText, /Top products/);
+  assert.equal(reportRequests.length, 1, "The date-filtered report should be requested once on entry.");
+  await page.getByLabel("From").fill("2026-12-01");
+  await page.getByLabel("To").fill("2026-12-26");
+  await delay(500);
+  assert.equal(reportRequests[reportRequests.length - 1].p_from_date, "2026-12-01");
+  assert.equal(reportRequests[reportRequests.length - 1].p_to_date, "2026-12-26");
+  const reportDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const reportFile = await reportDownload;
+  assert.match(reportFile.suggestedFilename(), /medersales-report-2026-12-01-to-2026-12-26\.csv/);
   await openMobileTab(page, "Overview");
 
   // A genuine business conflict is retained for explicit manual review.
