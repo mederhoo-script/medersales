@@ -77,7 +77,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   page.setDefaultTimeout(15_000);
   let barcodeLookupUrl = null;
-  await page.route("**/api/v2/product/**", async (route) => {
+  await context.route("**/api/v2/product/**", async (route) => {
     barcodeLookupUrl = route.request().url();
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
       status: 1,
@@ -263,7 +263,7 @@ try {
     }
   }, { storageKey: `sb-${projectRef}-auth-token`, value: session });
 
-  await page.route("**/storage/v1/object/**", async (route) => {
+  await context.route("**/storage/v1/object/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.pathname.includes("/object/public/")) {
@@ -276,7 +276,7 @@ try {
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
   });
 
-  await page.route("**/rest/v1/**", async (route) => {
+  await context.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
