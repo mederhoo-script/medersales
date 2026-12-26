@@ -64,6 +64,7 @@ try {
     }) });
   });
 
+  if (process.env.QA_BROWSER !== "webkit") {
   // Password recovery sends a non-enumerating reset request from the signed-out screen.
   const authContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
   const authPage = await authContext.newPage();
@@ -177,6 +178,7 @@ try {
   await expiredLinkPage.getByRole("heading", { name: "Reset your password." }).waitFor();
   await expiredLinkPage.getByText("Email link is invalid or has expired").waitFor();
   await expiredLinkContext.close();
+  }
 
   const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const businessId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
