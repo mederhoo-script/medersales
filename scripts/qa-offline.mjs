@@ -72,6 +72,15 @@ try {
   let signupRequest = null;
   let signupUrl = null;
   await authPage.route(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/**`, async (route) => {
+    const corsHeaders = {
+      "access-control-allow-origin": baseUrl,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+      "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    };
+    if (route.request().method() === "OPTIONS") {
+      return route.fulfill({ status: 204, headers: corsHeaders, body: "" });
+    }
     if (route.request().url().includes("/recover")) {
       passwordResetRequest = route.request().postDataJSON();
       passwordResetUrl = route.request().url();
@@ -79,9 +88,9 @@ try {
     if (route.request().url().includes("/signup")) {
       signupRequest = route.request().postDataJSON();
       signupUrl = route.request().url();
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", aud: "authenticated", role: "authenticated", email: signupRequest.email, app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, created_at: new Date().toISOString() }) });
+      return route.fulfill({ status: 200, headers: { ...corsHeaders, "content-type": "application/json" }, body: JSON.stringify({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", aud: "authenticated", role: "authenticated", email: signupRequest.email, app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, created_at: new Date().toISOString() }) });
     }
-    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    await route.fulfill({ status: 200, headers: { ...corsHeaders, "content-type": "application/json" }, body: "{}" });
   });
   await authPage.goto(baseUrl, { waitUntil: "load" });
   await authPage.getByRole("heading", { name: "Welcome back." }).waitFor();
