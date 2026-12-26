@@ -39,8 +39,19 @@ async function openSale(page) {
 
 async function openMobileTab(page, tab) {
   const menu = page.locator(".mobile-menu");
-  if (!(await menu.isVisible().catch(() => false))) {
-    throw new Error("Mobile navigation menu is not visible at the configured 390px viewport.");
+  const visible = await menu.isVisible().catch(() => false);
+  if (!visible) {
+    const diagnostic = await page.evaluate(() => {
+      const element = document.querySelector(".mobile-menu");
+      return {
+        width: window.innerWidth,
+        html: element?.outerHTML || null,
+        display: element ? getComputedStyle(element).display : null,
+        rect: element ? element.getBoundingClientRect().toJSON() : null,
+        drawer: Boolean(document.querySelector(".mobile-drawer")),
+      };
+    });
+    throw new Error("Mobile navigation menu is not visible: " + JSON.stringify(diagnostic));
   }
   await menu.click();
   await page.locator(".mobile-drawer").getByRole("button", { name: tab, exact: true }).click();
