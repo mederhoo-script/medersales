@@ -974,7 +974,7 @@ try {
     await multiPage.getByLabel("Email address").fill(email);
     await multiPage.getByLabel("Password").fill("TestPassword123!");
     await multiPage.getByRole("button", { name: "Sign in", exact: true }).click();
-    await multiPage.locator(".profile-row").waitFor();
+    await multiPage.locator(".profile-row").waitFor({ state: "attached" });
     const profileText = await multiPage.locator(".profile-row").textContent();
     assert.ok(profileText?.includes(email), "The app must finish switching to the requested account before testing queue isolation.");
   };
