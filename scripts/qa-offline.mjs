@@ -276,7 +276,7 @@ try {
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
   });
 
-  await context.route("**/rest/v1/**", async (route) => {
+  await page.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
