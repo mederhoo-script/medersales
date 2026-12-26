@@ -912,7 +912,7 @@ try {
       return send([first, second]);
     }
     if (path.endsWith("/business_invitations")) return send([]);
-    if (path.endsWith("/products_catalog")) return send(params.get("business_id") === businessId ? [firstProduct] : []);
+    if (path.endsWith("/products_catalog")) return send((params.get("business_id") || "").includes(businessId) ? [firstProduct] : []);
     if (path.endsWith("/rpc/adjust_stock") && request.method() === "POST") {
       const payload = request.postDataJSON(); offlineAdjustmentRequests.push(payload);
       firstProduct.stock_quantity += Number(payload.p_quantity_delta || 0);
