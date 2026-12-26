@@ -36,7 +36,7 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://qa-project.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-      - name: Safari and iOS WebKit offline regression tests
+      - name: Safari and iOS WebKit PWA offline regression tests
         run: npm run test:e2e
         env:
           QA_BROWSER: webkit
