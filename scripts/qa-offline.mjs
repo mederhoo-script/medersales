@@ -183,12 +183,12 @@ try {
   ].join(".");
   await recoveryPage.goto(`${baseUrl}/#access_token=${encodeURIComponent(recoveryToken)}&refresh_token=qa-recovery-refresh&expires_in=3600&token_type=bearer&type=recovery`, { waitUntil: "load" });
   await recoveryPage.getByRole("heading", { name: "Choose a new password." }).waitFor();
-  await recoveryPage.getByRole("textbox", { name: "New password", exact: true }).fill("example1234");
-  await recoveryPage.getByRole("textbox", { name: "Confirm new password", exact: true }).fill("example1234");
+  await recoveryPage.getByRole("textbox", { name: "New password", exact: true }).fill("ExamplePass123!");
+  await recoveryPage.getByRole("textbox", { name: "Confirm new password", exact: true }).fill("ExamplePass123!");
   await recoveryPage.getByRole("button", { name: "Update password" }).click();
   await recoveryPage.getByText("Your password has been updated. Sign in with your new password.").waitFor();
   assert.equal(passwordUpdateRequests, 1, "The recovery flow should submit exactly one password update.");
-  assert.equal(passwordUpdatePayload?.password, "example1234");
+  assert.equal(passwordUpdatePayload?.password, "ExamplePass123!");
   assert.equal(recoveryLogoutRequests, 1, "The recovery flow should close the session after updating the password.");
   await recoveryContext.close();
 
