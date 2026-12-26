@@ -139,7 +139,8 @@ try {
   await authPage.getByLabel("Email address").fill("signup-qa@medersales.test");
   await authPage.getByLabel("Password").fill("weak123");
   await authPage.getByRole("button", { name: "Create account" }).click();
-  await authPage.getByText("Use at least 12 characters for your password.").waitFor();
+  const weakPasswordValidity = await authPage.getByLabel("Password").evaluate((input) => ({ valid: input.validity.valid, tooShort: input.validity.tooShort, minLength: input.minLength }));
+  assert.deepEqual(weakPasswordValidity, { valid: false, tooShort: true, minLength: 12 }, "Weak passwords must be rejected by the browser before signup.");
   assert.equal(signupRequest, null, "Weak passwords must be rejected before signup.");
   await authPage.getByLabel("Password").fill("TestPassword123!");
   await authPage.getByRole("button", { name: "Create account" }).click();
