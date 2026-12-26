@@ -115,6 +115,7 @@ export function ReportsPanel({ businessId, timezone, currency }: { businessId: s
       ["From", report.from_date],
       ["To", report.to_date],
       ["Timezone", report.timezone],
+      ["Currency", currency],
       [],
       ["Metric", "Value"],
       ["Sales", report.sales_total],
