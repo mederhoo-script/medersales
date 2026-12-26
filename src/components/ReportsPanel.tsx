@@ -25,8 +25,8 @@ type ReportData = {
   top_products: TopProduct[];
 };
 
-const money = (value: number) =>
-  new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(Number(value || 0));
+const money = (value: number, currency: string) =>
+  new Intl.NumberFormat("en-NG", { style: "currency", currency: currency || "NGN", maximumFractionDigits: 2 }).format(Number(value || 0));
 
 function dateInTimezone(timezone: string) {
   try {
@@ -48,7 +48,7 @@ function csvCell(value: string | number) {
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
-export function ReportsPanel({ businessId, timezone }: { businessId: string; timezone: string }) {
+export function ReportsPanel({ businessId, timezone, currency }: { businessId: string; timezone: string; currency: string }) {
   const today = dateInTimezone(timezone);
   const [fromDate, setFromDate] = useState(() => shiftDate(today, -29));
   const [toDate, setToDate] = useState(() => today);
@@ -148,14 +148,14 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
 
   const metrics = report
     ? [
-        ["Sales", money(report.sales_total), `${report.sales_count} completed transactions`],
-        ["Collected", money(report.amount_collected), "Payments against completed sales"],
-        ["Outstanding", money(report.outstanding_balance), "Unpaid and partially paid balances"],
-        ["Cost of goods sold", money(report.cost_of_goods_sold), "Recorded product purchase costs"],
-        ["Gross profit", money(report.gross_profit), "Sales less cost of goods sold"],
-        ["Expenses", money(report.expenses_total), `${report.expense_count} expense records`],
-        ["Net profit", money(report.net_profit), "Gross profit less recorded expenses"],
-        ["Refunds", money(report.refunds_total), `${report.refund_count} refunds recorded in this period`],
+        ["Sales", money(report.sales_total,currency), `${report.sales_count} completed transactions`],
+        ["Collected", money(report.amount_collected,currency), "Payments against completed sales"],
+        ["Outstanding", money(report.outstanding_balance,currency), "Unpaid and partially paid balances"],
+        ["Cost of goods sold", money(report.cost_of_goods_sold,currency), "Recorded product purchase costs"],
+        ["Gross profit", money(report.gross_profit,currency), "Sales less cost of goods sold"],
+        ["Expenses", money(report.expenses_total,currency), `${report.expense_count} expense records`],
+        ["Net profit", money(report.net_profit,currency), "Gross profit less recorded expenses"],
+        ["Refunds", money(report.refunds_total,currency), `${report.refund_count} refunds recorded in this period`],
       ]
     : [];
 
@@ -207,7 +207,7 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
                     <div className="reports-bar-row" key={day.date}>
                       <span>{new Date(day.date + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
                       <div className="reports-bar-track"><i style={{ width: `${Math.max(2, Number(day.sales) / maxDailySales * 100)}%` }} /></div>
-                      <b>{money(Number(day.sales))}</b>
+                      <b>{money(Number(day.sales),currency)}</b>
                     </div>
                   ))}
                 </div>
@@ -217,7 +217,7 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
               <div className="panel-head"><div><h2>Top products</h2><p>Ranked by quantity sold</p></div></div>
               {report.top_products.length ? (
                 <div className="table-scroll"><table><thead><tr><th>PRODUCT</th><th>QTY SOLD</th><th>GROSS ITEM SALES</th></tr></thead>
-                  <tbody>{report.top_products.map((product) => <tr key={product.product_id}><td>{product.product_name}</td><td>{product.quantity_sold}</td><td>{money(Number(product.revenue))}</td></tr>)}</tbody>
+                  <tbody>{report.top_products.map((product) => <tr key={product.product_id}><td>{product.product_name}</td><td>{product.quantity_sold}</td><td>{money(Number(product.revenue),currency)}</td></tr>)}</tbody>
                 </table></div>
               ) : <div className="empty-state">No product sales in this period.</div>}
             </section>
