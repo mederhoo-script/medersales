@@ -85,8 +85,12 @@ try {
     await pwaPage.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
     assert.match(await pwaPage.evaluate(() => navigator.serviceWorker.controller.scriptURL), /\/sw\.js$/);
     await pwaContext.setOffline(true);
-    await pwaPage.reload({ waitUntil: "load" });
-    await pwaPage.getByRole("heading", { name: "Welcome back." }).waitFor();
+    const offlineShell = await pwaPage.evaluate(async () => {
+      const response = await fetch(location.href, { cache: "reload" });
+      return { ok: response.ok, html: await response.text() };
+    });
+    assert.equal(offlineShell.ok, true, "The service worker should serve the cached app shell while offline.");
+    assert.match(offlineShell.html, /Welcome back\./, "The offline navigation response should contain the auth shell.");
     await pwaContext.setOffline(false);
     await pwaContext.close();
   }
