@@ -974,11 +974,14 @@ try {
     await multiPage.getByLabel("Email address").fill(email);
     await multiPage.getByLabel("Password").fill("TestPassword123!");
     await multiPage.getByRole("button", { name: "Sign in", exact: true }).click();
-    await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
+    await multiPage.locator(".profile-row").waitFor();
     const profileText = await multiPage.locator(".profile-row").textContent();
     assert.ok(profileText?.includes(email), "The app must finish switching to the requested account before testing queue isolation.");
   };
-  await signInAs(accountBSession.user.email); await delay(500);
+  await signInAs(accountBSession.user.email);
+  await multiPage.getByRole("button", { name: "Open navigation menu" }).click();
+  await multiPage.locator(".mobile-business-list").getByRole("button", { name: /First Store/ }).click();
+  await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor(); await delay(500);
   assert.equal(offlineAdjustmentRequests.length, 0, "Another signed-in account must not sync the first account’s queued work.");
   queued = await readStoredOperations(); assert.equal(queued.length, 1); assert.equal(queued[0].userId, multiSession.user.id); assert.equal(queued[0].status, "pending");
   // Restore the original account and verify one sync to the original business.
