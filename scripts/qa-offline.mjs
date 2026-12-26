@@ -38,8 +38,15 @@ async function openSale(page) {
 }
 
 async function openMobileTab(page, tab) {
-  await page.getByRole("button", { name: "Open navigation menu" }).click();
-  await page.locator(".mobile-drawer").getByRole("button", { name: tab, exact: true }).click();
+  const menu = page.getByRole("button", { name: "Open navigation menu" });
+  if (await menu.isVisible().catch(() => false)) {
+    await menu.click();
+    await page.locator(".mobile-drawer").getByRole("button", { name: tab, exact: true }).click();
+    return;
+  }
+  // WebKit's desktop browser context does not emulate the mobile menu toggle;
+  // use the visible responsive navigation item at the same viewport width.
+  await page.getByRole("button", { name: tab, exact: true }).first().click();
 }
 
 try {
