@@ -794,7 +794,7 @@ try {
   assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 3);
   await multiContext.close();
 
-  console.log("MederSales offline, auth, team invitations, multi-business switching, and role-based UI QA passed.");
+  console.log("MederSales offline, auth, inventory, sales, customer payments, refunds, date-filtered reports, team invitations, multi-business switching, and role-based UI QA passed.");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
