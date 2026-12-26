@@ -92,28 +92,35 @@ export default function Page(){
  useEffect(()=>{
   // Capture the callback fragment before createClient initializes and consumes it.
   const authParams=new URLSearchParams(window.location.hash.replace(/^#/,""));
-  const inviteFromUrl=new URLSearchParams(window.location.search).get("invite");
+  const queryAuthParams=new URLSearchParams(window.location.search);
+  const authParam=(key:string)=>authParams.get(key)??queryAuthParams.get(key);
+  const inviteFromUrl=queryAuthParams.get("invite");
   if(inviteFromUrl&&/^[a-f0-9]{64}$/.test(inviteFromUrl))setPendingInviteToken(inviteFromUrl);
   const s=supabase();
-  const cleanAuthHash=()=>{if(window.location.hash)window.history.replaceState(null,"",window.location.pathname+window.location.search);};
+  const cleanAuthCallback=()=>{
+   const url=new URL(window.location.href);
+   ["code","error","error_code","error_description","type","token_hash","token"].forEach(key=>url.searchParams.delete(key));
+   url.hash="";
+   window.history.replaceState(null,"",url.pathname+url.search);
+  };
   s.auth.getSession().then(({data,error:sessionError})=>{
    setSession(data.session);
-   const isRecovery=authParams.get("type")==="recovery";
-   const authError=authParams.get("error_description")||authParams.get("error");
+   const isRecovery=authParam("type")==="recovery";
+   const authError=authParam("error_description")||authParam("error");
    if(authError){
     setAuthMode(isRecovery?"forgot":"signin");
     setError(authError);
-    cleanAuthHash();
+    cleanAuthCallback();
    }else if(isRecovery){
-    if(data.session){setRecoveryMode(true);cleanAuthHash();}
+    if(data.session){setRecoveryMode(true);cleanAuthCallback();}
     else{
      setAuthMode("forgot");
      setError("This password reset link is invalid or expired. Request a new one.");
-     cleanAuthHash();
+     cleanAuthCallback();
     }
    }else if(sessionError)setError(sessionError.message);
    setBoot(false);
-  }).catch(e=>{const isRecovery=authParams.get("type")==="recovery";if(isRecovery)setAuthMode("forgot");setError(authParams.get("error_description")||authParams.get("error")||e.message||"Could not restore your session.");cleanAuthHash();setBoot(false)});
+  }).catch(e=>{const isRecovery=authParam("type")==="recovery";if(isRecovery)setAuthMode("forgot");setError(authParam("error_description")||authParam("error")||e.message||"Could not restore your session.");cleanAuthCallback();setBoot(false)});
   const {data:{subscription}}=s.auth.onAuthStateChange((event,next)=>{
    setSession(next);
    if(event==="PASSWORD_RECOVERY")setRecoveryMode(true);
