@@ -284,9 +284,18 @@ try {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
+    const corsHeaders = {
+      "access-control-allow-origin": baseUrl,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "authorization, x-client-info, apikey, content-type, accept, prefer, range",
+      "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+      "access-control-expose-headers": "content-range, content-location, x-total-count",
+      "vary": "Origin",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: corsHeaders, body: "" });
     const send = (data, status = 200) => route.fulfill({
       status,
-      contentType: "application/json",
+      headers: { ...corsHeaders, "content-type": "application/json" },
       body: JSON.stringify(data),
     });
 
@@ -735,9 +744,18 @@ try {
   await cashierContext.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    const corsHeaders = {
+      "access-control-allow-origin": baseUrl,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "authorization, x-client-info, apikey, content-type, accept, prefer, range",
+      "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+      "access-control-expose-headers": "content-range, content-location, x-total-count",
+      "vary": "Origin",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: corsHeaders, body: "" });
     const send = (data, status = 200) => route.fulfill({
       status,
-      contentType: "application/json",
+      headers: { ...corsHeaders, "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     if (path.endsWith("/business_memberships")) {
@@ -790,9 +808,18 @@ try {
   await inviteContext.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    const corsHeaders = {
+      "access-control-allow-origin": baseUrl,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "authorization, x-client-info, apikey, content-type, accept, prefer, range",
+      "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+      "access-control-expose-headers": "content-range, content-location, x-total-count",
+      "vary": "Origin",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: corsHeaders, body: "" });
     const send = (data, status = 200) => route.fulfill({
       status,
-      contentType: "application/json",
+      headers: { ...corsHeaders, "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     if (path.endsWith("/rpc/accept_business_invitation") && request.method() === "POST") {
@@ -837,9 +864,18 @@ try {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const params = new URL(request.url()).searchParams;
+    const corsHeaders = {
+      "access-control-allow-origin": baseUrl,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "authorization, x-client-info, apikey, content-type, accept, prefer, range",
+      "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+      "access-control-expose-headers": "content-range, content-location, x-total-count",
+      "vary": "Origin",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: corsHeaders, body: "" });
     const send = (data, status = 200) => route.fulfill({
       status,
-      contentType: "application/json",
+      headers: { ...corsHeaders, "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     if (path.endsWith("/business_memberships")) {
