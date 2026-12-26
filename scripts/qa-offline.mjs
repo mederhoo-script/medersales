@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 
 const port = Number(process.env.QA_PORT || 3100);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -44,7 +44,10 @@ async function openMobileTab(page, tab) {
 
 try {
   await waitForServer();
-  browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  const browserName = process.env.QA_BROWSER || "chromium";
+  if (!["chromium", "webkit"].includes(browserName)) throw new Error(`Unsupported QA_BROWSER: ${browserName}`);
+  const browserType = browserName === "webkit" ? webkit : chromium;
+  browser = await browserType.launch(browserName === "chromium" ? { headless: true, args: ["--no-sandbox"] } : { headless: true });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
