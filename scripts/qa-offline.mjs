@@ -948,6 +948,7 @@ try {
   await multiPage.getByRole("button", { name: "Open navigation menu" }).click();
   await multiPage.locator(".mobile-business-list").getByRole("button", { name: /Second Store/ }).click();
   await multiPage.getByText("SECOND STORE · LIVE WORKSPACE").waitFor();
+  await multiPage.waitForFunction(() => !/1 pending/.test(document.querySelector(".sync-indicator")?.textContent || ""), { timeout: 15000 });
   assert.doesNotMatch(await multiPage.locator(".sync-indicator").innerText(), /1 pending/);
   await multiContext.setOffline(false); await delay(500);
   assert.equal(offlineAdjustmentRequests.length, 0, "First-store work must not sync while the second store is active.");
