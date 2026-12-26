@@ -70,8 +70,6 @@ try {
   });
   const page = await context.newPage();
   await page.setViewportSize({ width: 390, height: 844 });
-  const viewportWidth = await page.evaluate(() => window.innerWidth);
-  assert.ok(viewportWidth <= 600, `Expected a mobile viewport, got ${viewportWidth}px`);
   page.setDefaultTimeout(15_000);
   let barcodeLookupUrl = null;
   await page.route("**/api/v2/product/**", async (route) => {
@@ -469,6 +467,8 @@ try {
   });
 
   await page.goto(baseUrl, { waitUntil: "load" });
+  const viewportWidth = await page.evaluate(() => window.innerWidth);
+  assert.ok(viewportWidth <= 600, `Expected a mobile viewport after document load, got ${viewportWidth}px`);
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.getByText("Updating workspace…").waitFor({ state: "hidden" });
