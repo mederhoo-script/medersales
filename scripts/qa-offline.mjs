@@ -497,6 +497,8 @@ try {
   // Owner team management: create a secure invitation, change a role, and suspend a member.
   await openMobileTab(page, "Settings");
   await page.getByRole("heading", { name: "Team & access" }).waitFor();
+  const roleOptions = await page.locator(".team-invite-form select option").evaluateAll((options) => options.map((option) => option.value));
+  for (const role of ["admin", "manager", "sales_manager", "salesperson", "inventory_manager", "cashier", "viewer"]) assert.ok(roleOptions.includes(role), `Missing team role: ${role}`);
   await page.getByLabel("Team member email").fill("manager-qa@medersales.test");
   await page.locator(".team-invite-form select").selectOption("manager");
   await page.getByRole("button", { name: "Create invitation link" }).click();
