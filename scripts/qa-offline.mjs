@@ -887,6 +887,19 @@ try {
     request.onerror = () => reject(request.error);
     request.onsuccess = () => { const db = request.result; const tx = db.transaction("operations", "readonly"); const read = tx.objectStore("operations").getAll(); read.onsuccess = () => resolve(read.result); read.onerror = () => reject(read.error); tx.oncomplete = () => db.close(); };
   }));
+  await multiContext.route("**/auth/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const corsHeaders = { "access-control-allow-origin": baseUrl, "access-control-allow-credentials": "true", "access-control-allow-headers": "authorization, x-client-info, apikey, content-type", "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: corsHeaders, body: "" });
+    if (path.endsWith("/logout")) return route.fulfill({ status: 204, headers: corsHeaders, body: "" });
+    if (path.endsWith("/token") && request.method() === "POST") {
+      const email = request.postDataJSON().email;
+      const selected = email === accountBSession.user.email ? accountBSession : multiSession;
+      return route.fulfill({ status: 200, headers: { ...corsHeaders, "content-type": "application/json" }, body: JSON.stringify({ access_token: selected.access_token, refresh_token: selected.refresh_token, expires_in: 3600, token_type: "bearer", user: selected.user }) });
+    }
+    return route.fulfill({ status: 200, headers: { ...corsHeaders, "content-type": "application/json" }, body: "{}" });
+  });
   await multiContext.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -906,8 +919,10 @@ try {
       body: JSON.stringify(data),
     });
     if (path.endsWith("/business_memberships")) {
-      const first = { business_id: businessId, user_id: multiSession.user.id, role: "owner", member_email: "multi-qa@medersales.test", status: "active", created_at: "2026-01-01T00:00:00.000Z", businesses: { id: businessId, name: "First Store", currency_code: "NGN", timezone: "Africa/Lagos" } };
-      const second = { business_id: secondBusinessId, user_id: multiSession.user.id, role: "manager", member_email: "multi-qa@medersales.test", status: "active", created_at: "2026-01-02T00:00:00.000Z", businesses: { id: secondBusinessId, name: "Second Store", currency_code: "NGN", timezone: "Africa/Lagos" } };
+      const isAccountB = (request.headers().authorization || "").includes(accountBSession.access_token);
+      const account = isAccountB ? accountBSession : multiSession;
+      const first = { business_id: businessId, user_id: account.user.id, role: "owner", member_email: account.user.email, status: "active", created_at: "2026-01-01T00:00:00.000Z", businesses: { id: businessId, name: "First Store", currency_code: "NGN", timezone: "Africa/Lagos" } };
+      const second = { business_id: secondBusinessId, user_id: account.user.id, role: "manager", member_email: account.user.email, status: "active", created_at: "2026-01-02T00:00:00.000Z", businesses: { id: secondBusinessId, name: "Second Store", currency_code: "NGN", timezone: "Africa/Lagos" } };
       if (params.has("business_id")) return send([first]);
       return send([first, second]);
     }
@@ -952,16 +967,22 @@ try {
   assert.doesNotMatch(await multiPage.locator(".sync-indicator").innerText(), /1 pending/);
   await multiContext.setOffline(false); await delay(500);
   assert.equal(offlineAdjustmentRequests.length, 0, "First-store work must not sync while the second store is active.");
-  // Change accounts in the same browser profile; the queued operation must remain isolated.
-  await multiPage.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: "sb-" + projectRef + "-auth-token", value: accountBSession });
-  await multiPage.reload({ waitUntil: "domcontentloaded" });
-  await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor(); await delay(500);
-  assert.equal(offlineAdjustmentRequests.length, 0, "Another account must not sync the first account’s queued work.");
+  // Use the real sign-out/sign-in flow to switch accounts in the same browser profile.
+  const signInAs = async (email) => {
+    await multiPage.locator(".profile-row").evaluate((element) => element.click());
+    await multiPage.getByRole("heading", { name: "Welcome back." }).waitFor();
+    await multiPage.getByLabel("Email address").fill(email);
+    await multiPage.getByLabel("Password").fill("TestPassword123!");
+    await multiPage.getByRole("button", { name: "Sign in", exact: true }).click();
+    await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
+    const profileText = await multiPage.locator(".profile-row").textContent();
+    assert.ok(profileText?.includes(email), "The app must finish switching to the requested account before testing queue isolation.");
+  };
+  await signInAs(accountBSession.user.email); await delay(500);
+  assert.equal(offlineAdjustmentRequests.length, 0, "Another signed-in account must not sync the first account’s queued work.");
   queued = await readStoredOperations(); assert.equal(queued.length, 1); assert.equal(queued[0].userId, multiSession.user.id); assert.equal(queued[0].status, "pending");
   // Restore the original account and verify one sync to the original business.
-  await multiPage.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: "sb-" + projectRef + "-auth-token", value: multiSession });
-  await multiPage.reload({ waitUntil: "domcontentloaded" });
-  await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
+  await signInAs(multiSession.user.email);
   for (let attempt = 0; attempt < 40 && offlineAdjustmentRequests.length === 0; attempt += 1) await delay(250);
   assert.equal(offlineAdjustmentRequests.length, 1); assert.equal(offlineAdjustmentRequests[0].p_business_id, businessId);
   assert.equal(offlineAdjustmentRequests[0].p_product_id, firstProduct.id); assert.equal(offlineAdjustmentRequests[0].p_quantity_delta, 5);
