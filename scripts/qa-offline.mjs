@@ -991,7 +991,7 @@ try {
   assert.equal(offlineAdjustmentRequests[0].p_product_id, firstProduct.id); assert.equal(offlineAdjustmentRequests[0].p_quantity_delta, 5); assert.ok(offlineAdjustmentRequests[0].authorization.includes(multiSession.access_token)); assert.ok(!offlineAdjustmentRequests[0].authorization.includes(accountBSession.access_token));
   await multiPage.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
   assert.equal((await readStoredOperations()).length, 0);
-  await openMobileTab(multiPage, "Settings"); await multiPage.getByText("You have owner access to this business.").waitFor();
+  await openMobileTab(multiPage, "Settings"); await multiPage.getByRole("heading", { name: "Team & access" }).waitFor();
   await openMobileTab(multiPage, "Inventory");
   assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 3);
   await multiContext.close();
