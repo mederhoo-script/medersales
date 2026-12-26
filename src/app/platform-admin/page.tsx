@@ -5,7 +5,7 @@ import { ArrowLeft, Building2, RefreshCw, Search, ShieldCheck, Users } from "luc
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
-type Profile = { id: string; display_name: string | null; phone: string | null; created_at: string };
+type Profile = { id: string; email: string | null; display_name: string | null; phone: string | null; created_at: string };
 type Business = { id: string; name: string; owner_user_id: string; created_at: string };
 type Membership = { user_id: string; business_id: string; role: string; status: string; member_email: string | null; created_at: string };
 
@@ -40,7 +40,7 @@ export default function PlatformAdminPage() {
       }
       setAllowed(true);
       const [profileResult, businessResult, memberResult] = await Promise.all([
-        client.from("profiles").select("id,display_name,phone,created_at").order("created_at", { ascending: false }).limit(1000),
+        client.from("profiles").select("id,email,display_name,phone,created_at").order("created_at", { ascending: false }).limit(1000),
         client.from("businesses").select("id,name,owner_user_id,created_at").order("created_at", { ascending: false }).limit(1000),
         client.from("business_memberships").select("user_id,business_id,role,status,member_email,created_at").order("created_at", { ascending: false }).limit(5000),
       ]);
@@ -75,7 +75,7 @@ export default function PlatformAdminPage() {
     if (!term) return profiles;
     return profiles.filter((profile) => {
       const rows = membershipsByUser.get(profile.id) || [];
-      return [profile.display_name, profile.phone, profile.id, ...rows.map((row) => row.member_email), ...rows.map((row) => businessById.get(row.business_id)?.name)]
+      return [profile.display_name, profile.email, profile.phone, profile.id, ...rows.map((row) => row.member_email), ...rows.map((row) => businessById.get(row.business_id)?.name)]
         .some((value) => String(value || "").toLowerCase().includes(term));
     });
   }, [profiles, query, membershipsByUser, businessById]);
@@ -103,7 +103,7 @@ export default function PlatformAdminPage() {
           <div className="platform-admin-users">
             {filteredProfiles.map((profile) => {
               const rows = membershipsByUser.get(profile.id) || [];
-              const emailAddress = rows.find((row) => row.member_email)?.member_email;
+              const emailAddress = profile.email || rows.find((row) => row.member_email)?.member_email;
               return <article className="platform-admin-user" key={profile.id}>
                 <div className="platform-admin-user-main"><span className="platform-admin-avatar">{(profile.display_name || emailAddress || "U").slice(0,1).toUpperCase()}</span><div><strong>{profile.display_name || emailAddress || "Registered user"}</strong><small>{emailAddress || profile.phone || profile.id}</small><small>Joined {new Date(profile.created_at).toLocaleDateString()}</small></div></div>
                 <div className="platform-admin-user-memberships">
