@@ -491,10 +491,28 @@ try {
     })).catch(() => null);
     throw new Error(`Workspace did not load in ${process.env.QA_BROWSER || "chromium"}: ${JSON.stringify(diagnostic)}; ${error}`);
   }
+  const webkitDiagnostics = [];
+  page.on("pageerror", (error) => webkitDiagnostics.push("pageerror: " + error.message));
+  page.on("requestfailed", (request) => webkitDiagnostics.push("requestfailed: " + request.url() + " · " + (request.failure()?.errorText || "unknown")));
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.getByText("Updating workspace…").waitFor({ state: "hidden" });
   // WebKit may still be completing the one-time controllerchange reload.
-  await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  try {
+    await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      href: location.href,
+      readyState: document.readyState,
+      body: document.body?.innerText?.slice(0, 1600) || "",
+      storageKeys: Object.keys(localStorage),
+      authTokenPresent: Object.keys(localStorage).some((key) => key.endsWith("-auth-token")),
+      swController: Boolean(navigator.serviceWorker?.controller),
+      swReady: sessionStorage.getItem("medersales-sw-ready"),
+      appShell: Boolean(document.querySelector(".app-shell")),
+      authShell: Boolean(document.querySelector(".auth-shell")),
+    })).catch((cause) => ({ evaluateError: String(cause) }));
+    throw new Error("Workspace disappeared after WebKit service-worker activation: " + JSON.stringify({ diagnostic, browser: webkitDiagnostics, cause: String(error) }));
+  }
 
   // Owner team management: create a secure invitation, change a role, and suspend a member.
   await openMobileTab(page, "Settings");
