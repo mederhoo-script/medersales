@@ -929,7 +929,7 @@ try {
     if (path.endsWith("/business_invitations")) return send([]);
     if (path.endsWith("/products_catalog")) return send((params.get("business_id") || "").includes(businessId) ? [firstProduct] : []);
     if (path.endsWith("/rpc/adjust_stock") && request.method() === "POST") {
-      const payload = request.postDataJSON(); offlineAdjustmentRequests.push(payload);
+      const payload = request.postDataJSON(); offlineAdjustmentRequests.push({ ...payload, authorization: request.headers().authorization || "" });
       firstProduct.stock_quantity += Number(payload.p_quantity_delta || 0);
       return send(firstProduct);
     }
@@ -988,7 +988,7 @@ try {
   await signInAs(multiSession.user.email);
   for (let attempt = 0; attempt < 40 && offlineAdjustmentRequests.length === 0; attempt += 1) await delay(250);
   assert.equal(offlineAdjustmentRequests.length, 1); assert.equal(offlineAdjustmentRequests[0].p_business_id, businessId);
-  assert.equal(offlineAdjustmentRequests[0].p_product_id, firstProduct.id); assert.equal(offlineAdjustmentRequests[0].p_quantity_delta, 5);
+  assert.equal(offlineAdjustmentRequests[0].p_product_id, firstProduct.id); assert.equal(offlineAdjustmentRequests[0].p_quantity_delta, 5); assert.ok(offlineAdjustmentRequests[0].authorization.includes(multiSession.access_token)); assert.ok(!offlineAdjustmentRequests[0].authorization.includes(accountBSession.access_token));
   await multiPage.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
   assert.equal((await readStoredOperations()).length, 0);
   await openMobileTab(multiPage, "Settings"); await multiPage.getByText("You have owner access to this business.").waitFor();
