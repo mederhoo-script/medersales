@@ -961,7 +961,7 @@ try {
   await multiPage.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: "sb-" + projectRef + "-auth-token", value: multiSession });
   await multiPage.reload({ waitUntil: "domcontentloaded" });
   await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
-  await multiPage.waitForFunction(() => offlineAdjustmentRequests.length === 1);
+  for (let attempt = 0; attempt < 40 && offlineAdjustmentRequests.length === 0; attempt += 1) await delay(250);
   assert.equal(offlineAdjustmentRequests.length, 1); assert.equal(offlineAdjustmentRequests[0].p_business_id, businessId);
   assert.equal(offlineAdjustmentRequests[0].p_product_id, firstProduct.id); assert.equal(offlineAdjustmentRequests[0].p_quantity_delta, 5);
   await multiPage.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
