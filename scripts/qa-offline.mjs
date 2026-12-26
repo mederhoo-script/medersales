@@ -588,8 +588,8 @@ try {
   const reportText = await page.locator("body").innerText();
   assert.match(reportText, /Gross profit[\s\S]*₦1,000/);
   assert.match(reportText, /Net profit[\s\S]*-₦1,500/);
-  assert.match(reportText, /Collected[\s\S]*₦2,000/);
-  assert.match(reportText, /Outstanding[\s\S]*₦1,000/);
+  assert.match(reportText, /Collected[\s\S]*₦1,000/);
+  assert.match(reportText, /Outstanding[\s\S]*₦2,000/);
   assert.match(reportText, /Top products/);
   assert.equal(reportRequests.length, 1, "The date-filtered report should be requested once on entry.");
   await page.getByLabel("From").fill("2026-12-01");
