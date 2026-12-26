@@ -49,6 +49,11 @@ async function openMobileTab(page, tab) {
         display: element ? getComputedStyle(element).display : null,
         rect: element ? element.getBoundingClientRect().toJSON() : null,
         drawer: Boolean(document.querySelector(".mobile-drawer")),
+        appShell: Boolean(document.querySelector(".app-shell")),
+        authShell: Boolean(document.querySelector(".auth-shell")),
+        topbar: document.querySelector(".topbar")?.outerHTML || null,
+        navButtons: [...document.querySelectorAll(".nav-item")].map((item) => item.textContent?.trim()),
+        heading: document.querySelector(".page-heading")?.innerText || null,
       };
     });
     throw new Error("Mobile navigation menu is not visible: " + JSON.stringify(diagnostic));
