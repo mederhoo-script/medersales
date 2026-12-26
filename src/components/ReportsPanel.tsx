@@ -71,25 +71,23 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
     let active = true;
     setLoading(true);
     setError("");
-    supabase()
-      .rpc("get_business_report", {
-        p_business_id: businessId,
-        p_from_date: fromDate,
-        p_to_date: toDate,
-      })
-      .then(({ data, error: queryError }) => {
-        if (!active) return;
+    void (async () => {
+      try {
+        const { data, error: queryError } = await supabase().rpc("get_business_report", {
+          p_business_id: businessId,
+          p_from_date: fromDate,
+          p_to_date: toDate,
+        });
         if (queryError) throw queryError;
-        setReport(data as ReportData);
-      })
-      .catch((cause: unknown) => {
+        if (active) setReport(data as ReportData);
+      } catch (cause: unknown) {
         if (!active) return;
         setReport(null);
         setError(cause instanceof Error ? cause.message : "Could not load this report.");
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    })();
     return () => {
       active = false;
     };
