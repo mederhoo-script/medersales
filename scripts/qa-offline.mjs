@@ -728,7 +728,7 @@ try {
   await cashierPage.addInitScript(({ storageKey, value }) => {
     localStorage.setItem(storageKey, JSON.stringify(value));
   }, { storageKey: `sb-${projectRef}-auth-token`, value: cashierSession });
-  await cashierPage.route("**/rest/v1/**", async (route) => {
+  await cashierContext.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const send = (data, status = 200) => route.fulfill({
@@ -783,7 +783,7 @@ try {
   await invitePage.addInitScript(({ storageKey, value }) => {
     localStorage.setItem(storageKey, JSON.stringify(value));
   }, { storageKey: `sb-${projectRef}-auth-token`, value: inviteeSession });
-  await invitePage.route("**/rest/v1/**", async (route) => {
+  await inviteContext.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const send = (data, status = 200) => route.fulfill({
@@ -829,7 +829,7 @@ try {
   await multiPage.addInitScript(({ storageKey, value }) => {
     localStorage.setItem(storageKey, JSON.stringify(value));
   }, { storageKey: `sb-${projectRef}-auth-token`, value: multiSession });
-  await multiPage.route("**/rest/v1/**", async (route) => {
+  await multiContext.route("**/rest/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const params = new URL(request.url()).searchParams;
