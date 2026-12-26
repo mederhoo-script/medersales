@@ -77,7 +77,7 @@ export default function Page(){
  const canViewFinancials=["owner","admin","manager","sales_manager","viewer"].includes(membershipRole);
  const canRecordSales=["owner","admin","manager","sales_manager","salesperson","cashier"].includes(membershipRole);
  const canManageCustomers=["owner","admin","manager","sales_manager","salesperson","cashier"].includes(membershipRole);
- const visibleNav=nav.filter(([name])=>membershipRole==="cashier"?!["Expenses","Suppliers","Reports"].includes(name):membershipRole==="salesperson"?!["Inventory","Expenses","Suppliers","Reports"].includes(name):membershipRole==="inventory_manager"?!["Sales","Expenses","Customers","Reports"].includes(name):true);
+ const visibleNav=nav.filter(([name])=>membershipRole==="cashier"?!["Expenses","Suppliers","Reports"].includes(name):membershipRole==="salesperson"?!["Inventory","Expenses","Suppliers","Reports"].includes(name):membershipRole==="sales_manager"?!["Expenses","Suppliers"].includes(name):membershipRole==="inventory_manager"?!["Sales","Expenses","Customers","Reports"].includes(name):true);
  const [customers,setCustomers]=useState<Customer[]>([]),[expenses,setExpenses]=useState<Expense[]>([]),[suppliers,setSuppliers]=useState<Supplier[]>([]);
  const [tab,setTab]=useState("Overview"),[products,setProducts]=useState<Product[]>([]),[sales,setSales]=useState<Sale[]>([]),[saleItems,setSaleItems]=useState<SaleItem[]>([]),[stockHistory,setStockHistory]=useState<StockMovementHistory[]>([]),[pending,setPending]=useState<LocalOperation[]>([]),[online,setOnline]=useState(true),[loading,setLoading]=useState(false),[query,setQuery]=useState(""),[syncRetry,setSyncRetry]=useState(0);
  const syncInFlight=useRef(false),syncRequested=useRef(false);
