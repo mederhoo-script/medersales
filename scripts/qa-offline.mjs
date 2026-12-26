@@ -493,6 +493,8 @@ try {
   }
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.getByText("Updating workspace…").waitFor({ state: "hidden" });
+  // WebKit may still be completing the one-time controllerchange reload.
+  await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
 
   // Owner team management: create a secure invitation, change a role, and suspend a member.
   await openMobileTab(page, "Settings");
@@ -734,6 +736,7 @@ try {
   await cashierPage.goto(baseUrl, { waitUntil: "load" });
   await cashierPage.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await cashierPage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await cashierPage.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(cashierPage, "Inventory");
   assert.equal(await cashierPage.getByRole("button", { name: "Add product", exact: true }).count(), 0);
   assert.equal(await cashierPage.getByRole("button", { name: "Adjust stock", exact: true }).count(), 0);
@@ -791,6 +794,8 @@ try {
   });
   await invitePage.goto(`${baseUrl}/?invite=${inviteToken}`, { waitUntil: "load" });
   await invitePage.getByText("INVITED STORE · LIVE WORKSPACE").waitFor();
+  await invitePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await invitePage.getByText("INVITED STORE · LIVE WORKSPACE").waitFor();
   assert.equal(acceptedToken, inviteToken);
   assert.equal(new URL(invitePage.url()).searchParams.has("invite"), false);
   await inviteContext.close();
@@ -827,6 +832,8 @@ try {
     return send([]);
   });
   await multiPage.goto(baseUrl, { waitUntil: "load" });
+  await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
+  await multiPage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await multiPage.getByText("FIRST STORE · LIVE WORKSPACE").waitFor();
   await multiPage.getByRole("button", { name: "Open navigation menu" }).click();
   await multiPage.locator(".mobile-business-list").getByRole("button", { name: /Second Store/ }).click();
