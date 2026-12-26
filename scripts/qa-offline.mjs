@@ -33,6 +33,7 @@ async function openSale(page) {
   await page.getByRole("button", { name: "+" }).first().click();
   await page.locator(".profit-total").getByText("Estimated gross profit").waitFor();
   assert.match(await page.locator(".profit-total").innerText(), /500/);
+  await page.getByLabel("Amount paid (₦)").fill("500");
   await page.getByRole("button", { name: "Complete sale" }).click();
 }
 
@@ -199,6 +200,8 @@ try {
   const sales = [];
   const saleItems = [];
   const expenses = [];
+  const payments = [];
+  const refunds = [];
   const stockHistory = [];
   const seenOperations = new Map();
   const expenseOperations = new Map();
@@ -317,6 +320,38 @@ try {
       return send({ from_date: body.p_from_date, to_date: body.p_to_date, timezone: "Africa/Lagos", sales_total: salesTotal, sales_count: completed.length, amount_collected: amountCollected, outstanding_balance: outstanding, expenses_total: expensesTotal, expense_count: expenses.length, refunds_total: 0, refund_count: 0, cost_of_goods_sold: cost, gross_profit: salesTotal - cost, net_profit: salesTotal - cost - expensesTotal, daily_sales: daily, top_products: productQuantity ? [{ product_id: product.id, product_name: product.name, quantity_sold: productQuantity, revenue: productRevenue }] : [] });
     }
 
+    if (path.endsWith("/rpc/record_sale_payment") && method === "POST") {
+      const body = request.postDataJSON();
+      const sale = sales.find((item) => item.id === body.p_sale_id);
+      if (!sale || sale.status !== "completed") return send({ message: "Sale not found" }, 404);
+      const amount = Number(body.p_amount);
+      const balance = Math.max(0, Number(sale.total) - Number(sale.amount_paid || 0));
+      if (amount <= 0 || amount > balance) return send({ message: "Payment exceeds the outstanding balance" }, 400);
+      sale.amount_paid = Number(sale.amount_paid || 0) + amount;
+      sale.payment_status = sale.amount_paid >= Number(sale.total) ? "paid" : "partial";
+      payments.push({ sale_id: sale.id, amount, payment_method: body.p_payment_method });
+      return send({ sale_id: sale.id, amount_paid: sale.amount_paid, balance: Number(sale.total) - sale.amount_paid, payment_status: sale.payment_status, replayed: false });
+    }
+    if (path.endsWith("/rpc/void_sale") && method === "POST") {
+      const body = request.postDataJSON();
+      if (refunds.some((refund) => refund.client_operation_id === body.p_client_operation_id)) {
+        const existing = refunds.find((refund) => refund.client_operation_id === body.p_client_operation_id);
+        return send({ sale_id: existing.sale_id, refund_id: existing.id, refund_amount: existing.refund_amount, items_restored: 1, status: "voided", replayed: true });
+      }
+      const sale = sales.find((item) => item.id === body.p_sale_id);
+      if (!sale || sale.status !== "completed") return send({ message: "Sale cannot be voided" }, 400);
+      sale.status = "voided";
+      sale.payment_status = Number(sale.amount_paid || 0) > 0 ? "refunded" : "unpaid";
+      const saleLine = saleItems.find((item) => item.sale_id === sale.id);
+      if (saleLine) {
+        product.stock_quantity += Number(saleLine.quantity);
+        stockHistory.unshift({ id: "qa-return-" + refunds.length, business_id: businessId, product_id: product.id, product_name: product.name, product_unit: product.unit, quantity_delta: Number(saleLine.quantity), movement_type: "return", unit_cost: product.purchase_price, reference_type: "sale_void", reference_id: sale.id, note: body.p_reason, created_by: userId, created_at: new Date().toISOString() });
+      }
+      const refund = { id: "qa-refund-" + (refunds.length + 1), sale_id: sale.id, refund_amount: Number(sale.amount_paid || 0), refund_method: body.p_refund_method, client_operation_id: body.p_client_operation_id };
+      refunds.push(refund);
+      return send({ sale_id: sale.id, refund_id: refund.id, refund_amount: refund.refund_amount, items_restored: saleLine ? 1 : 0, status: "voided", replayed: false });
+    }
+
     if (path.endsWith("/rpc/record_expense") && method === "POST") {
       expenseCalls += 1;
       const body = request.postDataJSON();
@@ -381,7 +416,7 @@ try {
         receipt_number: `MS-QA-${sales.length + 1}`,
         total,
         amount_paid: Number(body.p_amount_paid || 0),
-        payment_status: Number(body.p_amount_paid || 0) >= total ? "paid" : "unpaid",
+        payment_status: Number(body.p_amount_paid || 0) >= total ? "paid" : Number(body.p_amount_paid || 0) > 0 ? "partial" : "unpaid",
         status: "completed",
         sold_at: new Date().toISOString(),
         customer_id: body.p_customer_id || null,
@@ -553,6 +588,8 @@ try {
   const reportText = await page.locator("body").innerText();
   assert.match(reportText, /Gross profit[\s\S]*₦1,000/);
   assert.match(reportText, /Net profit[\s\S]*-₦1,500/);
+  assert.match(reportText, /Collected[\s\S]*₦2,000/);
+  assert.match(reportText, /Outstanding[\s\S]*₦1,000/);
   assert.match(reportText, /Top products/);
   assert.equal(reportRequests.length, 1, "The date-filtered report should be requested once on entry.");
   await page.getByLabel("From").fill("2026-12-01");
@@ -564,6 +601,26 @@ try {
   await page.getByRole("button", { name: "Export CSV" }).click();
   const reportFile = await reportDownload;
   assert.match(reportFile.suggestedFilename(), /medersales-report-2026-12-01-to-2026-12-26\.csv/);
+  await openMobileTab(page, "Sales");
+  await page.getByRole("button", { name: "Receive payment", exact: true }).first().click();
+  await page.getByRole("heading", { name: "Receive payment" }).waitFor();
+  await page.getByLabel("Amount received (₦)").fill("1000");
+  await page.getByLabel("Payment method").selectOption("transfer");
+  await page.getByRole("button", { name: "Record payment" }).click();
+  await page.getByText(/Customer payment recorded/).waitFor();
+  assert.equal(payments.length, 1, "A customer balance payment should be added to the ledger.");
+  assert.equal(sales[0].amount_paid, 1500);
+
+  await page.getByRole("button", { name: "Void / refund", exact: true }).nth(1).click();
+  await page.getByLabel("Reason for voiding").fill("QA customer return");
+  await page.getByLabel("Refund method").selectOption("cash");
+  await page.getByRole("button", { name: "Confirm void and refund" }).click();
+  await page.getByText(/Sale voided\./).waitFor();
+  assert.equal(refunds.length, 1, "Voiding a sale should create exactly one refund record.");
+  assert.equal(sales[1].status, "voided");
+  assert.equal(sales[1].payment_status, "refunded");
+  assert.equal(product.stock_quantity, 14, "Voiding the sale should restore the sold stock.");
+
   await openMobileTab(page, "Overview");
 
   // A genuine business conflict is retained for explicit manual review.
