@@ -55,6 +55,7 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
   const [report, setReport] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [refreshNonce, setRefreshNonce] = useState(0);
 
   useEffect(() => {
     const end = dateInTimezone(timezone);
@@ -92,7 +93,7 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
     return () => {
       active = false;
     };
-  }, [businessId, fromDate, toDate]);
+  }, [businessId, fromDate, toDate, refreshNonce]);
 
   const maxDailySales = useMemo(
     () => Math.max(1, ...(report?.daily_sales || []).map((day) => Number(day.sales))),
@@ -177,7 +178,7 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
         <div className="reports-date-row">
           <label>From<input type="date" value={fromDate} max={toDate || today} onChange={(event) => setFromDate(event.target.value)} /></label>
           <label>To<input type="date" value={toDate} min={fromDate} max={today} onChange={(event) => setToDate(event.target.value)} /></label>
-          <button type="button" className="primary" onClick={() => { setError(""); setReport(null); setFromDate((value) => value); }} disabled={loading || !fromDate || !toDate || fromDate > toDate}>
+          <button type="button" className="primary" onClick={() => { setError(""); setRefreshNonce((value) => value + 1); }} disabled={loading || !fromDate || !toDate || fromDate > toDate}>
             <RefreshCw size={15} /> {loading ? "Updating…" : "Refresh report"}
           </button>
           <button type="button" onClick={exportCsv} disabled={!report || loading}><Download size={15} /> Export CSV</button>
