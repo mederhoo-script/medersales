@@ -993,7 +993,7 @@ try {
   assert.equal((await readStoredOperations()).length, 0);
   await openMobileTab(multiPage, "Settings"); await multiPage.getByRole("heading", { name: "Team & access" }).waitFor();
   await openMobileTab(multiPage, "Inventory");
-  assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 3);
+  assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 2, "A populated inventory has the toolbar and quick-action add buttons.");
   await multiContext.close();
 
   console.log("MederSales offline, auth, inventory, sales, customer payments, refunds, date-filtered reports, team invitations, offline business/account isolation, multi-business switching, and role-based UI QA passed.");
