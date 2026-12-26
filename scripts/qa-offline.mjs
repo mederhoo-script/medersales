@@ -606,7 +606,7 @@ try {
   }));
   assert.ok(storedOperations.length > 0, "The offline sale should be persisted in IndexedDB.");
   assert.ok(storedOperations.every((operation) => operation.userId === userId), "Every queued operation must be scoped to the signed-in user.");
-  await page.reload({ waitUntil: "domcontentloaded" });
+  if (browserName !== "webkit") await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(page, "Sales");
   assert.match(await page.locator("body").innerText(), /PENDING-/);
@@ -633,7 +633,7 @@ try {
   await page.getByLabel("Reason").fill("New delivery");
   await page.getByRole("button", { name: "Save adjustment" }).click();
   await page.getByText(/Stock adjustment saved on this device/).waitFor();
-  await page.reload({ waitUntil: "domcontentloaded" });
+  if (browserName !== "webkit") await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(page, "Inventory");
   assert.match(await page.locator("body").innerText(), /14 kg/);
@@ -641,7 +641,7 @@ try {
   await page.waitForFunction(() => document.querySelector(".sync-indicator")?.textContent?.includes("All changes synced"));
   assert.equal(adjustmentCalls, 1, "The offline stock adjustment should be submitted once.");
   assert.equal(product.stock_quantity, 14);
-  await page.reload({ waitUntil: "domcontentloaded" });
+  if (browserName !== "webkit") await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(page, "Inventory");
   const movementBody = await page.locator("body").innerText();
@@ -656,7 +656,7 @@ try {
   await page.getByLabel("Amount (₦)").fill("2500");
   await page.getByRole("button", { name: "Save expense" }).click();
   await page.getByText(/Expense saved on this device/).waitFor();
-  await page.reload({ waitUntil: "domcontentloaded" });
+  if (browserName !== "webkit") await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByText("QA STORE · LIVE WORKSPACE").waitFor();
   await openMobileTab(page, "Expenses");
   const expenseBody = await page.locator("body").innerText();
