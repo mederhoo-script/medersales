@@ -131,7 +131,7 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
       ...report.daily_sales.map((day) => [day.date, day.sales, day.transactions]),
       [],
       ["Top products"],
-      ["Product", "Quantity sold", "Revenue"],
+      ["Product", "Quantity sold", "Gross item sales before order discount"],
       ...report.top_products.map((product) => [product.product_name, product.quantity_sold, product.revenue]),
     ];
     const csv = rows.map((row) => row.map((cell) => csvCell(cell)).join(",")).join("\r\n");
@@ -215,7 +215,7 @@ export function ReportsPanel({ businessId, timezone }: { businessId: string; tim
             <section className="panel reports-products-panel">
               <div className="panel-head"><div><h2>Top products</h2><p>Ranked by quantity sold</p></div></div>
               {report.top_products.length ? (
-                <div className="table-scroll"><table><thead><tr><th>PRODUCT</th><th>QTY SOLD</th><th>REVENUE</th></tr></thead>
+                <div className="table-scroll"><table><thead><tr><th>PRODUCT</th><th>QTY SOLD</th><th>GROSS ITEM SALES</th></tr></thead>
                   <tbody>{report.top_products.map((product) => <tr key={product.product_id}><td>{product.product_name}</td><td>{product.quantity_sold}</td><td>{money(Number(product.revenue))}</td></tr>)}</tbody>
                 </table></div>
               ) : <div className="empty-state">No product sales in this period.</div>}
