@@ -119,6 +119,10 @@ try {
   await authPage.getByRole("button", { name: "Create an account" }).click();
   await authPage.getByRole("heading", { name: "Start managing smarter." }).waitFor();
   await authPage.getByLabel("Email address").fill("signup-qa@medersales.test");
+  await authPage.getByLabel("Password").fill("weak123");
+  await authPage.getByRole("button", { name: "Create account" }).click();
+  await authPage.getByText("Use at least 12 characters for your password.").waitFor();
+  assert.equal(signupRequest, null, "Weak passwords must be rejected before signup.");
   await authPage.getByLabel("Password").fill("TestPassword123!");
   await authPage.getByRole("button", { name: "Create account" }).click();
   await authPage.getByText(/Check your email to confirm your account/).waitFor();
