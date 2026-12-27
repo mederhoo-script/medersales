@@ -158,7 +158,7 @@ export default function Page(){
     s.from("stock_movements_catalog").select("id,business_id,product_id,product_name,quantity_delta,movement_type,unit_cost,reference_type,reference_id,note,created_by,created_at,client_operation_id,product_unit").eq("business_id",b.id).order("created_at",{ascending:false}).limit(100),
     s.from("product_audit_logs").select("id,product_id,product_name,action,reason,actor_id,created_at").eq("business_id",b.id).order("created_at",{ascending:false}).limit(100)
    ]);
-   const archivedResult=["owner","admin","manager"].includes(selected.role)?await s.from("products").select("id,name,barcode,sku,selling_price,stock_quantity,unit,category,brand").eq("business_id",b.id).eq("is_active",false).order("name").limit(200):{data:[],error:null};
+   const archivedResult=["owner","admin","manager"].includes(selected.role)?await s.from("archived_products_catalog").select("id,name,barcode,sku,selling_price,stock_quantity,unit,category,brand").eq("business_id",b.id).order("name").limit(200):{data:[],error:null};
    if(pr.error)throw pr.error;if(sa.error)throw sa.error;if(cu.error)throw cu.error;if(ex.error)throw ex.error;if(su.error)throw su.error;if(sh.error)throw sh.error;if(al.error)throw al.error;if(archivedResult.error)throw archivedResult.error;
    if(["owner","admin"].includes(selected.role)){
     const [memberResult,invitationResult]=await Promise.all([
