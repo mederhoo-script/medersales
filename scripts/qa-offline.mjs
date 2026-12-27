@@ -1092,31 +1092,51 @@ try {
   await multiContext.close();
 
   // A worker with a temporary-password claim must see only the first-login gate.
-  await context.setOffline(false);
+  const firstLoginContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    ...(browserName === "chromium" ? { isMobile: true, deviceScaleFactor: 2 } : {}),
+    serviceWorkers: "block",
+  });
+  const firstLoginPage = await firstLoginContext.newPage();
+  firstLoginPage.setDefaultTimeout(15_000);
   let completePasswordRequest = null;
-  const corsHeaders = {
+  const firstLoginCors = {
     "access-control-allow-origin": baseUrl,
     "access-control-allow-credentials": "true",
     "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
     "access-control-allow-methods": "POST, OPTIONS",
   };
-  await context.route("**/functions/v1/complete-first-login-password", async (route) => {
-    if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:corsHeaders,body:""});
-    completePasswordRequest = route.request().postDataJSON();
-    return route.fulfill({status:200,headers:{...corsHeaders,"content-type":"application/json"},body:JSON.stringify({ok:true,refreshSession:true})});
-  });
-  await context.route(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token*`, async (route) => {
-    if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:corsHeaders,body:""});
-    const expiresAt = Math.floor(Date.now()/1000)+3600;
-    const header = Buffer.from(JSON.stringify({alg:"HS256",typ:"JWT"})).toString("base64url");
-    const payload = Buffer.from(JSON.stringify({sub:userId,role:"authenticated",exp:expiresAt,app_metadata:{provider:"email",providers:["email"],must_change_password:false}})).toString("base64url");
-    const refreshedUser = {...session.user,app_metadata:{...session.user.app_metadata,must_change_password:false}};
-    return route.fulfill({status:200,headers:{...corsHeaders,"content-type":"application/json"},body:JSON.stringify({access_token:`${header}.${payload}.qa-signature`,token_type:"bearer",expires_in:3600,expires_at:expiresAt,refresh_token:"qa-refresh-token-after-password",user:refreshedUser})});
-  });
   const firstLoginSession = {...session,user:{...session.user,app_metadata:{...session.user.app_metadata,must_change_password:true}}};
-  await page.evaluate(({storageKey,value})=>localStorage.setItem(storageKey,JSON.stringify(value)),{storageKey:`sb-${projectRef}-auth-token`,value:firstLoginSession});
-  await page.reload({waitUntil:"load"});
-  const firstLoginDiagnostic = await page.evaluate((storageKey) => { const stored = JSON.parse(localStorage.getItem(storageKey) || "null"); return {hasSession:Boolean(stored?.access_token),forceFlag:stored?.user?.app_metadata?.must_change_password,body:document.body.innerText.slice(0,700),appShell:Boolean(document.querySelector(".app-shell")),authShell:Boolean(document.querySelector(".auth-shell")),loading:Boolean(document.querySelector(".loading-screen"))}; }, `sb-${projectRef}-auth-token`);
+  await firstLoginContext.addInitScript(({storageKey,value})=>localStorage.setItem(storageKey,JSON.stringify(value)),{
+    storageKey:\`sb-\${projectRef}-auth-token\`,
+    value:firstLoginSession,
+  });
+  await firstLoginContext.route("**/rest/v1/**",async route=>route.fulfill({status:200,contentType:"application/json",body:"[]"}));
+  await firstLoginContext.route("**/functions/v1/complete-first-login-password",async route=>{
+    if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:firstLoginCors,body:""});
+    completePasswordRequest=route.request().postDataJSON();
+    return route.fulfill({status:200,headers:{...firstLoginCors,"content-type":"application/json"},body:JSON.stringify({ok:true,refreshSession:true})});
+  });
+  await firstLoginContext.route(\`\${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token*\`,async route=>{
+    if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:firstLoginCors,body:""});
+    const expiresAt=Math.floor(Date.now()/1000)+3600;
+    const header=Buffer.from(JSON.stringify({alg:"HS256",typ:"JWT"})).toString("base64url");
+    const payload=Buffer.from(JSON.stringify({sub:userId,role:"authenticated",exp:expiresAt,app_metadata:{provider:"email",providers:["email"],must_change_password:false}})).toString("base64url");
+    const refreshedUser={...session.user,app_metadata:{...session.user.app_metadata,must_change_password:false}};
+    return route.fulfill({status:200,headers:{...firstLoginCors,"content-type":"application/json"},body:JSON.stringify({access_token:\`\${header}.\${payload}.qa-signature\`,token_type:"bearer",expires_in:3600,expires_at:expiresAt,refresh_token:"qa-refresh-token-after-password",user:refreshedUser})});
+  });
+  await firstLoginPage.goto(baseUrl,{waitUntil:"load"});
+  await firstLoginPage.getByRole("heading",{name:"Secure your worker account."}).waitFor();
+  assert.equal(await firstLoginPage.locator(".app-shell").count(),0,"Workers must not see the workspace before changing their temporary password.");
+  await firstLoginPage.getByLabel("Temporary password").fill("QaTemporary@12345");
+  await firstLoginPage.getByLabel("New password").fill("NewStrongPassword!2026");
+  await firstLoginPage.getByLabel("Confirm new password").fill("NewStrongPassword!2026");
+  await firstLoginPage.getByRole("button",{name:"Change password and continue"}).click();
+  await firstLoginPage.getByRole("heading",{name:"Secure your worker account."}).waitFor({state:"detached"});
+  assert.equal(completePasswordRequest?.currentPassword,"QaTemporary@12345");
+  assert.equal(completePasswordRequest?.newPassword,"NewStrongPassword!2026");
+  await firstLoginContext.close();
+
   console.log("FIRST_LOGIN_DIAGNOSTIC", JSON.stringify(firstLoginDiagnostic));
   await page.getByRole("heading",{name:"Secure your worker account."}).waitFor();
   assert.equal(await page.locator(".app-shell").count(),0,"Workers must not see the workspace before changing their temporary password.");
