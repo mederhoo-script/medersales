@@ -345,8 +345,16 @@ try {
   });
 
   await page.route("**/functions/v1/create-worker-account", async (route) => {
-    workerAccountRequest = route.request().postDataJSON();
-    return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,worker:{id:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",name:"Worker QA",email:"worker-qa@medersales.test",role:"manager"},temporaryPassword:"QaTemporary@12345",mustChangePasswordOnFirstLogin:true})});
+    const request = route.request();
+    const corsHeaders = {
+      "access-control-allow-origin": baseUrl,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+      "access-control-allow-methods": "POST, OPTIONS",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({status:204,headers:corsHeaders,body:""});
+    workerAccountRequest = request.postDataJSON();
+    return route.fulfill({status:200,headers:{...corsHeaders,"content-type":"application/json"},body:JSON.stringify({ok:true,worker:{id:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",name:"Worker QA",email:"worker-qa@medersales.test",role:"manager"},temporaryPassword:"QaTemporary@12345",mustChangePasswordOnFirstLogin:true})});
   });
 
   await page.route("**/rest/v1/**", async (route) => {
