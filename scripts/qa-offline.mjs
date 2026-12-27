@@ -1139,17 +1139,6 @@ try {
   assert.equal(completePasswordRequest?.newPassword,"NewStrongPassword!2026");
   await firstLoginContext.close();
 
-  console.log("FIRST_LOGIN_DIAGNOSTIC", JSON.stringify(firstLoginDiagnostic));
-  await page.getByRole("heading",{name:"Secure your worker account."}).waitFor();
-  assert.equal(await page.locator(".app-shell").count(),0,"Workers must not see the workspace before changing their temporary password.");
-  await page.getByLabel("Temporary password").fill("QaTemporary@12345");
-  await page.getByLabel("New password").fill("NewStrongPassword!2026");
-  await page.getByLabel("Confirm new password").fill("NewStrongPassword!2026");
-  await page.getByRole("button",{name:"Change password and continue"}).click();
-  await page.locator(".app-shell").waitFor();
-  assert.equal(completePasswordRequest?.currentPassword,"QaTemporary@12345");
-  assert.equal(completePasswordRequest?.newPassword,"NewStrongPassword!2026");
-
   console.log("MederSales offline, auth, inventory, AI image workflows, worker account creation and first-login password gate, sales, customer payments, refunds, reports, team access, offline business/account isolation, and role-based UI QA passed.");
 } finally {
   if (browser) await browser.close();
