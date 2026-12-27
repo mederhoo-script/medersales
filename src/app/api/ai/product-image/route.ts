@@ -55,6 +55,7 @@ export async function POST(request: Request) {
     });
     const { data: userResult, error: authError } = await db.auth.getUser(accessToken);
     if (authError || !userResult.user) return json({ error: "Your session has expired. Sign in again." }, 401);
+    if (userResult.user.app_metadata?.must_change_password === true) return json({ error: "Change your temporary password before using MederSales AI." }, 403);
 
     const { data: membership, error: membershipError } = await db
       .from("business_memberships")
