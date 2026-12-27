@@ -309,6 +309,7 @@ try {
   const expenseOperations = new Map();
   let invitationRequest = null;
   let workerAccountRequest = null;
+  const aiImageRequests = [];
   let roleChangeRequest = null;
   let suspendMemberRequest = null;
   let productCreateRequest = null;
@@ -355,6 +356,16 @@ try {
     if (request.method() === "OPTIONS") return route.fulfill({status:204,headers:corsHeaders,body:""});
     workerAccountRequest = request.postDataJSON();
     return route.fulfill({status:200,headers:{...corsHeaders,"content-type":"application/json"},body:JSON.stringify({ok:true,worker:{id:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",name:"Worker QA",email:"worker-qa@medersales.test",role:"manager"},temporaryPassword:"QaTemporary@12345",mustChangePasswordOnFirstLogin:true})});
+  });
+
+  await page.route("**/api/ai/product-image", async (route) => {
+    const body = route.request().postDataBuffer()?.toString("utf8") || "";
+    const mode = body.includes("stock") ? "stock" : "sale";
+    aiImageRequests.push(mode);
+    const result = mode === "stock"
+      ? {suggestion:{product_name:"QA AI Identified Drink",brand:"AI Brand",category:"Beverages",variant:"500ml",unit:"bottle",barcode:"1234567890123",confidence:0.96,visual_description:"A bottled drink",uncertain_fields:[]}}
+      : {identifiedProduct:product.name,matches:[{product:{...product,purchase_price:null,image_url:null},confidence:0.97,reason:"Brand and package match the store catalogue."}]};
+    return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(result)});
   });
 
   await page.route("**/rest/v1/**", async (route) => {
@@ -641,6 +652,20 @@ try {
     mimeType: "image/png",
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp8sAAAAASUVORK5CYII=", "base64"),
   });
+  await page.getByRole("button", { name: "Fill product details with AI" }).click();
+  await page.waitForFunction(() => document.querySelector('input[placeholder="e.g. 50kg Rice"]')?.value === "QA AI Identified Drink");
+  assert.equal(await page.getByLabel("Brand").inputValue(), "AI Brand");
+  assert.equal(await page.getByLabel("Category").inputValue(), "Beverages");
+  assert.equal(await page.getByLabel("Barcode").inputValue(), "1234567890123");
+  assert.equal(await page.getByLabel("Unit").inputValue(), "bottle");
+  await page.getByLabel("Product name").fill("QA Photo Product");
+  await page.getByLabel("Category").fill("Drinks");
+  await page.getByLabel("Brand").fill("QA Brand");
+  await page.getByLabel("Unit").selectOption("kg");
+  await page.getByLabel("Purchase price (₦)").fill("1000");
+  await page.getByLabel("Selling price (₦)").fill("1500");
+  await page.getByLabel("Opening quantity").fill("10");
+  await page.getByLabel("Low-stock alert at").fill("3");
   await page.getByRole("button", { name: "Save product" }).click();
   await page.getByText("QA Photo Product").waitFor();
   assert.equal(productCreateRequest?.p_name, "QA Photo Product");
@@ -652,9 +677,21 @@ try {
   assert.ok(storageUploadPath?.includes("/product-images/" + businessId + "/"));
   await openMobileTab(page, "Overview");
 
+  // AI photo matching must select an existing product before the offline checkout is committed.
+  await page.getByRole("button", { name: "Record a sale" }).first().click();
+  await page.getByLabel("Find product with a photo").setInputFiles({
+    name: "qa-sale-product.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp8sAAAAASUVORK5CYII=", "base64"),
+  });
+  await page.getByText("AI suggested matches").waitFor();
+  await page.getByRole("button", { name: "Add to sale" }).click();
+  await page.locator(".profit-total").getByText("Estimated gross profit").waitFor();
+  await page.getByLabel("Amount paid (₦)").fill("500");
+  assert.deepEqual(aiImageRequests, ["stock", "sale"]);
   // Offline sale must survive a hard reload and update the local stock view.
   await context.setOffline(true);
-  await openSale(page);
+  await page.getByRole("button", { name: "Complete sale" }).click();
   await page.getByText(/Sale safely saved on this device/).waitFor();
   assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
   const storedOperations = await page.evaluate(() => new Promise((resolve, reject) => {
