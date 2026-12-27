@@ -105,7 +105,6 @@ export async function POST(request: Request) {
     usageRequestId = String(usage.request_id);
 
     const imageBase64 = Buffer.from(await image.arrayBuffer()).toString("base64");
-    const dataUrl = `data:${image.type};base64,${imageBase64}`;
     let prompt: string;
     let products: Array<{
       id: string;
@@ -150,10 +149,10 @@ export async function POST(request: Request) {
     }
 
     const aiResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiApiKey },
         cache: "no-store",
         body: JSON.stringify({
           contents: [{
@@ -172,9 +171,19 @@ export async function POST(request: Request) {
       }
     );
     if (!aiResponse.ok) {
-      await aiResponse.text();
-      await finishUsage(db, usageRequestId, "failed", "gateway_error");
-      return json({ error: "Image recognition is temporarily unavailable. Please try again or enter the product manually." }, 502);
+      const providerError = await aiResponse.json().catch(() => ({}));
+      const providerCode = aiResponse.status === 429 ? "provider_429" : aiResponse.status === 403 ? "provider_403" : "provider_error";
+      await finishUsage(db, usageRequestId, "failed", providerCode);
+      if (aiResponse.status === 429) {
+        return json({ error: "Google Gemini's free-tier quota is temporarily exhausted. Try again after its quota resets, or continue with manual product entry. MederSales will not switch to a paid AI provider." }, 429);
+      }
+      if (aiResponse.status === 403) {
+        return json({ error: "Google has not enabled Gemini API access for this project, or its free tier is unavailable. Check the project in Google AI Studio. MederSales will not switch to a paid AI provider." }, 503);
+      }
+      const providerMessage = String(providerError?.error?.message || "");
+      return json({ error: providerMessage.toLowerCase().includes("api key")
+        ? "The Gemini API key is invalid or not authorized for this model. Check the server-side GEMINI_API_KEY setting."
+        : "Image recognition is temporarily unavailable. Please try again or enter the product manually." }, 502);
     }
 
     const completion = await aiResponse.json();
