@@ -120,13 +120,14 @@ export function ReportsPanel({ businessId, timezone, currency }: { businessId: s
       ["Metric", "Value"],
       ["Sales", report.sales_total],
       ["Transactions", report.sales_count],
-      ["Amount collected", report.amount_collected],
+      ["Gross payments received", report.amount_collected],
       ["Outstanding balance", report.outstanding_balance],
       ["Cost of goods sold", report.cost_of_goods_sold],
       ["Gross profit", report.gross_profit],
       ["Expenses", report.expenses_total],
       ["Net profit", report.net_profit],
       ["Refunds recorded", report.refunds_total],
+      ["Net cash received after refunds", report.amount_collected - report.refunds_total],
       [],
       ["Daily sales"],
       ["Date", "Sales", "Transactions"],
@@ -150,7 +151,7 @@ export function ReportsPanel({ businessId, timezone, currency }: { businessId: s
   const metrics = report
     ? [
         ["Sales", money(report.sales_total,currency), `${report.sales_count} completed transactions`],
-        ["Collected", money(report.amount_collected,currency), "Payments against completed sales"],
+        ["Net cash received", money(report.amount_collected - report.refunds_total,currency), "Gross payment receipts less refunds in this period"],
         ["Outstanding", money(report.outstanding_balance,currency), "Unpaid and partially paid balances"],
         ["Cost of goods sold", money(report.cost_of_goods_sold,currency), "Recorded product purchase costs"],
         ["Gross profit", money(report.gross_profit,currency), "Sales less cost of goods sold"],
@@ -223,7 +224,7 @@ export function ReportsPanel({ businessId, timezone, currency }: { businessId: s
               ) : <div className="empty-state">No product sales in this period.</div>}
             </section>
           </div>
-          <p className="reports-footnote">Voided sales are excluded from sales and profit. Refunds are reported separately by the date they were recorded. Net profit is an estimate based on recorded product costs and expenses.</p>
+          <p className="reports-footnote">Voided sales are excluded from sales and profit. Gross payment receipts and refunds are reported by their receipt dates; net cash received subtracts refunds from receipts in the selected period. Net profit is an estimate based on completed-sale product costs and expenses.</p>
         </>
       )}
     </div>
