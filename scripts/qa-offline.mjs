@@ -308,6 +308,8 @@ try {
   const seenOperations = new Map();
   const expenseOperations = new Map();
   let invitationRequest = null;
+  let workerAccountRequest = null;
+  const aiImageRequests = [];
   let roleChangeRequest = null;
   let suspendMemberRequest = null;
   let productCreateRequest = null;
@@ -341,6 +343,29 @@ try {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ Key: url.pathname.split("/object/")[1] }) });
     }
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
+  });
+
+  await page.route("**/functions/v1/create-worker-account", async (route) => {
+    const request = route.request();
+    const corsHeaders = {
+      "access-control-allow-origin": baseUrl,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+      "access-control-allow-methods": "POST, OPTIONS",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({status:204,headers:corsHeaders,body:""});
+    workerAccountRequest = request.postDataJSON();
+    return route.fulfill({status:200,headers:{...corsHeaders,"content-type":"application/json"},body:JSON.stringify({ok:true,worker:{id:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",name:"Worker QA",email:"worker-qa@medersales.test",role:"manager"},temporaryPassword:"QaTemporary@12345",mustChangePasswordOnFirstLogin:true})});
+  });
+
+  await page.route("**/api/ai/product-image", async (route) => {
+    const body = route.request().postDataBuffer()?.toString("utf8") || "";
+    const mode = body.includes("stock") ? "stock" : "sale";
+    aiImageRequests.push(mode);
+    const result = mode === "stock"
+      ? {suggestion:{product_name:"QA AI Identified Drink",brand:"AI Brand",category:"Beverages",variant:"500ml",unit:"bottle",barcode:"1234567890123",confidence:0.96,visual_description:"A bottled drink",uncertain_fields:[]}}
+      : {identifiedProduct:product.name,matches:[{product:{...product,purchase_price:null,image_url:null},confidence:0.97,reason:"Brand and package match the store catalogue."}]};
+    return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(result)});
   });
 
   await page.route("**/rest/v1/**", async (route) => {
@@ -583,13 +608,22 @@ try {
   const roleOptions = await page.locator(".team-invite-form select option").evaluateAll((options) => options.map((option) => option.value));
   for (const role of ["admin", "manager", "sales_manager", "salesperson", "inventory_manager", "cashier", "viewer"]) assert.ok(roleOptions.includes(role), `Missing team role: ${role}`);
   await page.getByLabel("Team member email").fill("manager-qa@medersales.test");
-  await page.locator(".team-invite-form select").selectOption("manager");
+  await page.locator(".team-invite-form select").first().selectOption("manager");
   await page.getByRole("button", { name: "Create invitation link" }).click();
   await page.getByLabel("Share this secure invitation link").waitFor();
   const invitationLink = await page.getByLabel("Share this secure invitation link").inputValue();
   assert.match(invitationLink, /[?&]invite=[a-f0-9]{64}/);
   assert.equal(invitationRequest?.p_role, "manager");
   assert.equal(invitationRequest?.p_email, "manager-qa@medersales.test");
+  await page.getByLabel("Worker full name").fill("Worker QA");
+  await page.getByLabel("Worker email").fill("worker-qa@medersales.test");
+  await page.getByLabel("Worker role").selectOption("manager");
+  await page.getByRole("button", { name: "Create worker account" }).click();
+  await page.getByText("Temporary login password").waitFor();
+  assert.equal(workerAccountRequest?.name, "Worker QA");
+  assert.equal(workerAccountRequest?.email, "worker-qa@medersales.test");
+  assert.equal(workerAccountRequest?.role, "manager");
+  assert.equal(await page.locator(".temporary-password-box input").inputValue(), "QaTemporary@12345");
   await page.getByLabel("Role for cashier-qa@medersales.test").selectOption("manager");
   await page.getByText("Team member role updated.").waitFor();
   assert.equal(roleChangeRequest?.p_role, "manager");
@@ -618,6 +652,20 @@ try {
     mimeType: "image/png",
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp8sAAAAASUVORK5CYII=", "base64"),
   });
+  await page.getByRole("button", { name: "Fill product details with AI" }).click();
+  await page.waitForFunction(() => document.querySelector('input[placeholder="e.g. 50kg Rice"]')?.value === "QA AI Identified Drink 500ml");
+  assert.equal(await page.getByLabel("Brand").inputValue(), "AI Brand");
+  assert.equal(await page.getByLabel("Category").inputValue(), "Beverages");
+  assert.equal(await page.getByLabel("Barcode").inputValue(), "1234567890123");
+  assert.equal(await page.getByLabel("Unit").inputValue(), "bottle");
+  await page.getByLabel("Product name").fill("QA Photo Product");
+  await page.getByLabel("Category").fill("Drinks");
+  await page.getByLabel("Brand").fill("QA Brand");
+  await page.getByLabel("Unit").selectOption("kg");
+  await page.getByLabel("Purchase price (₦)").fill("1000");
+  await page.getByLabel("Selling price (₦)").fill("1500");
+  await page.getByLabel("Opening quantity").fill("10");
+  await page.getByLabel("Low-stock alert at").fill("3");
   await page.getByRole("button", { name: "Save product" }).click();
   await page.getByText("QA Photo Product").waitFor();
   assert.equal(productCreateRequest?.p_name, "QA Photo Product");
@@ -629,9 +677,21 @@ try {
   assert.ok(storageUploadPath?.includes("/product-images/" + businessId + "/"));
   await openMobileTab(page, "Overview");
 
+  // AI photo matching must select an existing product before the offline checkout is committed.
+  await page.getByRole("button", { name: "Record a sale" }).first().click();
+  await page.getByLabel("Find product with a photo").setInputFiles({
+    name: "qa-sale-product.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp8sAAAAASUVORK5CYII=", "base64"),
+  });
+  await page.getByText("AI suggested matches").waitFor();
+  await page.getByRole("button", { name: "Add to sale" }).click();
+  await page.locator(".profit-total").getByText("Estimated gross profit").waitFor();
+  await page.getByLabel("Amount paid (₦)").fill("500");
+  assert.deepEqual(aiImageRequests, ["stock", "sale"]);
   // Offline sale must survive a hard reload and update the local stock view.
   await context.setOffline(true);
-  await openSale(page);
+  await page.getByRole("button", { name: "Complete sale" }).click();
   await page.getByText(/Sale safely saved on this device/).waitFor();
   assert.match(await page.locator(".sync-indicator").innerText(), /1 pending/);
   const storedOperations = await page.evaluate(() => new Promise((resolve, reject) => {
@@ -1031,7 +1091,55 @@ try {
   assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 2, "A populated inventory has the toolbar and quick-action add buttons.");
   await multiContext.close();
 
-  console.log("MederSales offline, auth, inventory, sales, customer payments, refunds, date-filtered reports, team invitations, offline business/account isolation, multi-business switching, and role-based UI QA passed.");
+  // A worker with a temporary-password claim must see only the first-login gate.
+  const firstLoginContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    ...(browserName === "chromium" ? { isMobile: true, deviceScaleFactor: 2 } : {}),
+    serviceWorkers: "block",
+  });
+  const firstLoginPage = await firstLoginContext.newPage();
+  firstLoginPage.setDefaultTimeout(15_000);
+  let completePasswordRequest = null;
+  const firstLoginCors = {
+    "access-control-allow-origin": baseUrl,
+    "access-control-allow-credentials": "true",
+    "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+    "access-control-allow-methods": "POST, OPTIONS",
+  };
+  const firstLoginSession = {...session,user:{...session.user,app_metadata:{...session.user.app_metadata,must_change_password:true}}};
+  await firstLoginContext.addInitScript(({storageKey,value})=>localStorage.setItem(storageKey,JSON.stringify(value)),{
+    storageKey:`sb-${projectRef}-auth-token`,
+    value:firstLoginSession,
+  });
+  await firstLoginContext.route("**/rest/v1/**",async route=>route.fulfill({status:200,contentType:"application/json",body:"[]"}));
+  await firstLoginContext.route("**/functions/v1/complete-first-login-password",async route=>{
+    if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:firstLoginCors,body:""});
+    completePasswordRequest=route.request().postDataJSON();
+    return route.fulfill({status:200,headers:{...firstLoginCors,"content-type":"application/json"},body:JSON.stringify({ok:true,refreshSession:true})});
+  });
+  await firstLoginContext.route(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token*`,async route=>{
+    if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:firstLoginCors,body:""});
+    const expiresAt=Math.floor(Date.now()/1000)+3600;
+    const header=Buffer.from(JSON.stringify({alg:"HS256",typ:"JWT"})).toString("base64url");
+    const payload=Buffer.from(JSON.stringify({sub:userId,role:"authenticated",exp:expiresAt,app_metadata:{provider:"email",providers:["email"],must_change_password:false}})).toString("base64url");
+    const refreshedUser={...session.user,app_metadata:{...session.user.app_metadata,must_change_password:false}};
+    return route.fulfill({status:200,headers:{...firstLoginCors,"content-type":"application/json"},body:JSON.stringify({access_token:`${header}.${payload}.qa-signature`,token_type:"bearer",expires_in:3600,expires_at:expiresAt,refresh_token:"qa-refresh-token-after-password",user:refreshedUser})});
+  });
+  await firstLoginPage.goto(baseUrl,{waitUntil:"load"});
+  await firstLoginPage.getByRole("heading",{name:"Secure your worker account."}).waitFor();
+  assert.equal(await firstLoginPage.locator(".app-shell").count(),0,"Workers must not see the workspace before changing their temporary password.");
+  await firstLoginPage.getByLabel("Temporary password").fill("QaTemporary@12345");
+  await firstLoginPage.getByLabel("New password",{exact:true}).fill("NewStrongPassword!2026");
+  await firstLoginPage.getByLabel("Confirm new password",{exact:true}).fill("NewStrongPassword!2026");
+  await firstLoginPage.getByRole("button",{name:"Change password and continue"}).click();
+  await firstLoginPage.getByRole("heading",{name:"Secure your worker account."}).waitFor({state:"detached"});
+  const refreshedPasswordFlag=await firstLoginPage.evaluate(storageKey=>JSON.parse(localStorage.getItem(storageKey)||"null")?.user?.app_metadata?.must_change_password,`sb-${projectRef}-auth-token`);
+  assert.equal(refreshedPasswordFlag,false,"A successful first-login change must refresh the signed-in user claim.");
+  assert.equal(completePasswordRequest?.currentPassword,"QaTemporary@12345");
+  assert.equal(completePasswordRequest?.newPassword,"NewStrongPassword!2026");
+  await firstLoginContext.close();
+
+  console.log("MederSales offline, auth, inventory, AI image workflows, worker account creation and first-login password gate, sales, customer payments, refunds, reports, team access, offline business/account isolation, and role-based UI QA passed.");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
