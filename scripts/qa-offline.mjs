@@ -1091,7 +1091,42 @@ try {
   assert.equal(await multiPage.getByRole("button", { name: "Add product", exact: true }).count(), 2, "A populated inventory has the toolbar and quick-action add buttons.");
   await multiContext.close();
 
-  console.log("MederSales offline, auth, inventory, sales, customer payments, refunds, date-filtered reports, team invitations, offline business/account isolation, multi-business switching, and role-based UI QA passed.");
+  // A worker with a temporary-password claim must see only the first-login gate.
+  await context.setOffline(false);
+  let completePasswordRequest = null;
+  const corsHeaders = {
+    "access-control-allow-origin": baseUrl,
+    "access-control-allow-credentials": "true",
+    "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+    "access-control-allow-methods": "POST, OPTIONS",
+  };
+  await context.route("**/functions/v1/complete-first-login-password", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:corsHeaders,body:""});
+    completePasswordRequest = route.request().postDataJSON();
+    return route.fulfill({status:200,headers:{...corsHeaders,"content-type":"application/json"},body:JSON.stringify({ok:true,refreshSession:true})});
+  });
+  await context.route(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token*`, async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:corsHeaders,body:""});
+    const expiresAt = Math.floor(Date.now()/1000)+3600;
+    const header = Buffer.from(JSON.stringify({alg:"HS256",typ:"JWT"})).toString("base64url");
+    const payload = Buffer.from(JSON.stringify({sub:userId,role:"authenticated",exp:expiresAt,app_metadata:{provider:"email",providers:["email"],must_change_password:false}})).toString("base64url");
+    const refreshedUser = {...session.user,app_metadata:{...session.user.app_metadata,must_change_password:false}};
+    return route.fulfill({status:200,headers:{...corsHeaders,"content-type":"application/json"},body:JSON.stringify({access_token:`${header}.${payload}.qa-signature`,token_type:"bearer",expires_in:3600,expires_at:expiresAt,refresh_token:"qa-refresh-token-after-password",user:refreshedUser})});
+  });
+  const firstLoginSession = {...session,user:{...session.user,app_metadata:{...session.user.app_metadata,must_change_password:true}}};
+  await page.evaluate(({storageKey,value})=>localStorage.setItem(storageKey,JSON.stringify(value)),{storageKey:`sb-${projectRef}-auth-token`,value:firstLoginSession});
+  await page.reload({waitUntil:"load"});
+  await page.getByRole("heading",{name:"Secure your worker account."}).waitFor();
+  assert.equal(await page.locator(".app-shell").count(),0,"Workers must not see the workspace before changing their temporary password.");
+  await page.getByLabel("Temporary password").fill("QaTemporary@12345");
+  await page.getByLabel("New password").fill("NewStrongPassword!2026");
+  await page.getByLabel("Confirm new password").fill("NewStrongPassword!2026");
+  await page.getByRole("button",{name:"Change password and continue"}).click();
+  await page.locator(".app-shell").waitFor();
+  assert.equal(completePasswordRequest?.currentPassword,"QaTemporary@12345");
+  assert.equal(completePasswordRequest?.newPassword,"NewStrongPassword!2026");
+
+  console.log("MederSales offline, auth, inventory, AI image workflows, worker account creation and first-login password gate, sales, customer payments, refunds, reports, team access, offline business/account isolation, and role-based UI QA passed.");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
