@@ -55,6 +55,7 @@ Deno.serve(async (request) => {
     const { data: callerData, error: callerError } = await admin.auth.getUser(token);
     const caller = callerData.user;
     if (callerError || !caller) return json({ error: "Your session has expired. Sign in again." }, 401);
+    if (caller.app_metadata?.must_change_password === true) return json({ error: "Change your temporary password before managing worker accounts." }, 403);
 
     const body = await request.json().catch(() => ({}));
     const businessId = String(body.businessId || "");
