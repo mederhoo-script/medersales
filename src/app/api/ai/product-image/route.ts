@@ -74,7 +74,7 @@ export async function POST(request: Request) {
       return json({ error: "You do not have permission to record sales." }, 403);
     }
 
-    const gatewayToken = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN;
+    const gatewayToken = process.env.AI_GATEWAY_API_KEY || request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
     if (!gatewayToken) {
       return json({ error: "MederSales AI is not configured on this deployment yet." }, 503);
     }
