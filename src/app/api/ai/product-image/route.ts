@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MODEL = process.env.MEDERSALES_AI_MODEL || "vmc/medersales-product-photo";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 const ALLOWED_UNITS = new Set(["piece", "kg", "g", "litre", "ml", "pack", "carton", "bottle", "bag", "box", "set"]);
 
@@ -86,9 +86,9 @@ export async function POST(request: Request) {
       return json({ error: "You do not have permission to record sales." }, 403);
     }
 
-    const gatewayToken = process.env.AI_GATEWAY_API_KEY || request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
-    if (!gatewayToken) {
-      return json({ error: "MederSales AI is not configured on this deployment yet." }, 503);
+    const geminiApiKey = process.env.GEMINI_API_KEY;
+    if (!geminiApiKey) {
+      return json({ error: "Free-first AI is not connected yet. Add a Gemini API key from Google AI Studio to enable product-photo recognition." }, 503);
     }
 
     const { data: usage, error: usageError } = await db.rpc("reserve_ai_image_request", {
@@ -103,7 +103,6 @@ export async function POST(request: Request) {
       return json({ error: message }, status);
     }
     usageRequestId = String(usage.request_id);
-    const remainingToday = Number(usage.remaining_today ?? 0);
 
     const imageBase64 = Buffer.from(await image.arrayBuffer()).toString("base64");
     const dataUrl = `data:${image.type};base64,${imageBase64}`;
@@ -150,28 +149,28 @@ export async function POST(request: Request) {
       prompt = `You are MederSales visual checkout assistant. Identify the retail product in the image and match it ONLY against the supplied active inventory catalog for this store. Do not create products or invent IDs. Prefer exact brand, packaging, variant and size matches. If there is not a reliable match, return an empty candidates array. Return JSON only in this shape: {"identified_product":string|null,"candidates":[{"product_id":string,"confidence":number,"reason":string}]}. Return at most 5 candidates, confidence from 0 to 1. Never invent a product_id. Never decide a quantity, price, payment or sale. The cashier must confirm a suggested item before it is added to checkout. STORE INVENTORY CATALOG: ${JSON.stringify(compactCatalog)}`;
     }
 
-    const aiResponse = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${gatewayToken}`,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [{
-          role: "user",
-          content: [
-            { type: "text", text: prompt },
-            { type: "image_url", image_url: { url: dataUrl } },
-          ],
-        }],
-        response_format: { type: "json_object" },
-        temperature: 0.1,
-        max_tokens: 900,
-        stream: false,
-      }),
-    });
+    const aiResponse = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          contents: [{
+            role: "user",
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: image.type, data: imageBase64 } },
+            ],
+          }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.1,
+            maxOutputTokens: 900,
+          },
+        }),
+      }
+    );
     if (!aiResponse.ok) {
       await aiResponse.text();
       await finishUsage(db, usageRequestId, "failed", "gateway_error");
@@ -179,17 +178,16 @@ export async function POST(request: Request) {
     }
 
     const completion = await aiResponse.json();
-    const content = completion?.choices?.[0]?.message?.content;
-    const text = typeof content === "string" ? content : Array.isArray(content)
-      ? content.map((part: any) => part?.text || "").join("")
+    const text = Array.isArray(completion?.candidates?.[0]?.content?.parts)
+      ? completion.candidates[0].content.parts.map((part: any) => part?.text || "").join("")
       : "";
+    if (!text) throw new Error("Gemini returned an empty response.");
     const parsed = JSON.parse(text);
 
     if (mode === "stock") {
       const unit = cleanText(parsed.unit, 20)?.toLowerCase() || "piece";
       await finishUsage(db, usageRequestId, "succeeded");
       return json({
-        remainingToday,
         suggestion: {
           product_name: cleanText(parsed.product_name),
           brand: cleanText(parsed.brand, 80),
@@ -219,7 +217,7 @@ export async function POST(request: Request) {
         }];
       });
     await finishUsage(db, usageRequestId, "succeeded");
-    return json({ identifiedProduct: cleanText(parsed.identified_product, 180), matches, remainingToday });
+    return json({ identifiedProduct: cleanText(parsed.identified_product, 180), matches });
   } catch {
     await finishUsage(db, usageRequestId, "failed", "processing_error");
     return json({ error: "Could not process this product photo. Please try another clear image." }, 500);
