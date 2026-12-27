@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MODEL = process.env.MEDERSALES_AI_MODEL || "deepseek/deepseek-v4.1-flash-1214";
+const MODEL = process.env.MEDERSALES_AI_MODEL || "vmc/medersales-product-photo";
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 const ALLOWED_UNITS = new Set(["piece", "kg", "g", "litre", "ml", "pack", "carton", "bottle", "bag", "box", "set"]);
 
