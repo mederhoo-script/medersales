@@ -1129,8 +1129,8 @@ try {
   await firstLoginPage.getByRole("heading",{name:"Secure your worker account."}).waitFor();
   assert.equal(await firstLoginPage.locator(".app-shell").count(),0,"Workers must not see the workspace before changing their temporary password.");
   await firstLoginPage.getByLabel("Temporary password").fill("QaTemporary@12345");
-  await firstLoginPage.getByLabel("New password").fill("NewStrongPassword!2026");
-  await firstLoginPage.getByLabel("Confirm new password").fill("NewStrongPassword!2026");
+  await firstLoginPage.getByLabel("New password",{exact:true}).fill("NewStrongPassword!2026");
+  await firstLoginPage.getByLabel("Confirm new password",{exact:true}).fill("NewStrongPassword!2026");
   await firstLoginPage.getByRole("button",{name:"Change password and continue"}).click();
   await firstLoginPage.getByRole("heading",{name:"Secure your worker account."}).waitFor({state:"detached"});
   assert.equal(completePasswordRequest?.currentPassword,"QaTemporary@12345");
