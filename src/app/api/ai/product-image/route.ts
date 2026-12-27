@@ -45,8 +45,8 @@ export async function POST(request: Request) {
     if (!ALLOWED_IMAGE_TYPES.has(image.type)) {
       return json({ error: "Use a JPG, PNG, WebP or AVIF image." }, 400);
     }
-    if (image.size < 1 || image.size > 5 * 1024 * 1024) {
-      return json({ error: "Product photos must be 5 MB or smaller." }, 400);
+    if (image.size < 1 || image.size > 4 * 1024 * 1024) {
+      return json({ error: "Product photos must be 4 MB or smaller." }, 400);
     }
 
     const db = createClient(supabaseUrl, publishableKey, {
