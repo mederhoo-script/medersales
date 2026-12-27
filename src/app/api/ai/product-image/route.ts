@@ -11,6 +11,15 @@ function json(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+async function finishUsage(db: any, requestId: string | null, status: "succeeded" | "failed", errorCode?: string) {
+  if (!db || !requestId) return;
+  try {
+    await db.rpc("finish_ai_image_request", { p_request_id: requestId, p_status: status, p_error_code: errorCode || null });
+  } catch {
+    // Usage completion must never hide the original AI result or error.
+  }
+}
+
 function cleanText(value: unknown, max = 180): string | null {
   if (typeof value !== "string") return null;
   const cleaned = value.trim().replace(/\s+/g, " ");
@@ -18,6 +27,8 @@ function cleanText(value: unknown, max = 180): string | null {
 }
 
 export async function POST(request: Request) {
+  let db: any = null;
+  let usageRequestId: string | null = null;
   try {
     const authorization = request.headers.get("authorization");
     const accessToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
@@ -49,7 +60,7 @@ export async function POST(request: Request) {
       return json({ error: "Product photos must be 4 MB or smaller." }, 400);
     }
 
-    const db = createClient(supabaseUrl, publishableKey, {
+    db = createClient(supabaseUrl, publishableKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { headers: { Authorization: `Bearer ${accessToken}` } },
     });
@@ -79,6 +90,20 @@ export async function POST(request: Request) {
     if (!gatewayToken) {
       return json({ error: "MederSales AI is not configured on this deployment yet." }, 503);
     }
+
+    const { data: usage, error: usageError } = await db.rpc("reserve_ai_image_request", {
+      p_business_id: businessId,
+      p_mode: mode,
+      p_image_size_bytes: image.size,
+      p_model_id: MODEL,
+    });
+    if (usageError || !usage?.request_id) {
+      const message = usageError?.message || "AI image request could not be reserved.";
+      const status = /limit/i.test(message) ? 429 : /permission|access|password|sign in/i.test(message) ? 403 : 400;
+      return json({ error: message }, status);
+    }
+    usageRequestId = String(usage.request_id);
+    const remainingToday = Number(usage.remaining_today ?? 0);
 
     const imageBase64 = Buffer.from(await image.arrayBuffer()).toString("base64");
     const dataUrl = `data:${image.type};base64,${imageBase64}`;
@@ -149,6 +174,7 @@ export async function POST(request: Request) {
     });
     if (!aiResponse.ok) {
       await aiResponse.text();
+      await finishUsage(db, usageRequestId, "failed", "gateway_error");
       return json({ error: "Image recognition is temporarily unavailable. Please try again or enter the product manually." }, 502);
     }
 
@@ -161,7 +187,9 @@ export async function POST(request: Request) {
 
     if (mode === "stock") {
       const unit = cleanText(parsed.unit, 20)?.toLowerCase() || "piece";
+      await finishUsage(db, usageRequestId, "succeeded");
       return json({
+        remainingToday,
         suggestion: {
           product_name: cleanText(parsed.product_name),
           brand: cleanText(parsed.brand, 80),
@@ -190,8 +218,10 @@ export async function POST(request: Request) {
           reason: cleanText(candidate.reason, 160),
         }];
       });
-    return json({ identifiedProduct: cleanText(parsed.identified_product, 180), matches });
+    await finishUsage(db, usageRequestId, "succeeded");
+    return json({ identifiedProduct: cleanText(parsed.identified_product, 180), matches, remainingToday });
   } catch {
+    await finishUsage(db, usageRequestId, "failed", "processing_error");
     return json({ error: "Could not process this product photo. Please try another clear image." }, 500);
   }
 }
