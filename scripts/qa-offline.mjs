@@ -1116,6 +1116,8 @@ try {
   const firstLoginSession = {...session,user:{...session.user,app_metadata:{...session.user.app_metadata,must_change_password:true}}};
   await page.evaluate(({storageKey,value})=>localStorage.setItem(storageKey,JSON.stringify(value)),{storageKey:`sb-${projectRef}-auth-token`,value:firstLoginSession});
   await page.reload({waitUntil:"load"});
+  const firstLoginDiagnostic = await page.evaluate((storageKey) => { const stored = JSON.parse(localStorage.getItem(storageKey) || "null"); return {hasSession:Boolean(stored?.access_token),forceFlag:stored?.user?.app_metadata?.must_change_password,body:document.body.innerText.slice(0,700),appShell:Boolean(document.querySelector(".app-shell")),authShell:Boolean(document.querySelector(".auth-shell")),loading:Boolean(document.querySelector(".loading-screen"))}; }, `sb-${projectRef}-auth-token`);
+  console.log("FIRST_LOGIN_DIAGNOSTIC", JSON.stringify(firstLoginDiagnostic));
   await page.getByRole("heading",{name:"Secure your worker account."}).waitFor();
   assert.equal(await page.locator(".app-shell").count(),0,"Workers must not see the workspace before changing their temporary password.");
   await page.getByLabel("Temporary password").fill("QaTemporary@12345");
