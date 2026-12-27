@@ -1108,7 +1108,7 @@ try {
   };
   const firstLoginSession = {...session,user:{...session.user,app_metadata:{...session.user.app_metadata,must_change_password:true}}};
   await firstLoginContext.addInitScript(({storageKey,value})=>localStorage.setItem(storageKey,JSON.stringify(value)),{
-    storageKey:\`sb-\${projectRef}-auth-token\`,
+    storageKey:`sb-${projectRef}-auth-token`,
     value:firstLoginSession,
   });
   await firstLoginContext.route("**/rest/v1/**",async route=>route.fulfill({status:200,contentType:"application/json",body:"[]"}));
@@ -1117,13 +1117,13 @@ try {
     completePasswordRequest=route.request().postDataJSON();
     return route.fulfill({status:200,headers:{...firstLoginCors,"content-type":"application/json"},body:JSON.stringify({ok:true,refreshSession:true})});
   });
-  await firstLoginContext.route(\`\${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token*\`,async route=>{
+  await firstLoginContext.route(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token*`,async route=>{
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:firstLoginCors,body:""});
     const expiresAt=Math.floor(Date.now()/1000)+3600;
     const header=Buffer.from(JSON.stringify({alg:"HS256",typ:"JWT"})).toString("base64url");
     const payload=Buffer.from(JSON.stringify({sub:userId,role:"authenticated",exp:expiresAt,app_metadata:{provider:"email",providers:["email"],must_change_password:false}})).toString("base64url");
     const refreshedUser={...session.user,app_metadata:{...session.user.app_metadata,must_change_password:false}};
-    return route.fulfill({status:200,headers:{...firstLoginCors,"content-type":"application/json"},body:JSON.stringify({access_token:\`\${header}.\${payload}.qa-signature\`,token_type:"bearer",expires_in:3600,expires_at:expiresAt,refresh_token:"qa-refresh-token-after-password",user:refreshedUser})});
+    return route.fulfill({status:200,headers:{...firstLoginCors,"content-type":"application/json"},body:JSON.stringify({access_token:`${header}.${payload}.qa-signature`,token_type:"bearer",expires_in:3600,expires_at:expiresAt,refresh_token:"qa-refresh-token-after-password",user:refreshedUser})});
   });
   await firstLoginPage.goto(baseUrl,{waitUntil:"load"});
   await firstLoginPage.getByRole("heading",{name:"Secure your worker account."}).waitFor();
