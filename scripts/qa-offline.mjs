@@ -171,7 +171,7 @@ try {
   });
   await authPage.goto(baseUrl, { waitUntil: "load" });
   await authPage.getByRole("heading", { name: "Welcome back." }).waitFor();
-  await authPage.getByRole("button", { name: "Create an account" }).click();
+  await authPage.locator(".switch-auth").getByRole("button", { name: "Create an account", exact: true }).click();
   await authPage.getByRole("heading", { name: "Start managing smarter." }).waitFor();
   await authPage.getByLabel("Email address").fill("signup-qa@medersales.test");
   await authPage.getByLabel("Password").fill("weak123");
