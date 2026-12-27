@@ -653,7 +653,7 @@ try {
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp8sAAAAASUVORK5CYII=", "base64"),
   });
   await page.getByRole("button", { name: "Fill product details with AI" }).click();
-  await page.waitForFunction(() => document.querySelector('input[placeholder="e.g. 50kg Rice"]')?.value === "QA AI Identified Drink");
+  await page.waitForFunction(() => document.querySelector('input[placeholder="e.g. 50kg Rice"]')?.value === "QA AI Identified Drink 500ml");
   assert.equal(await page.getByLabel("Brand").inputValue(), "AI Brand");
   assert.equal(await page.getByLabel("Category").inputValue(), "Beverages");
   assert.equal(await page.getByLabel("Barcode").inputValue(), "1234567890123");
