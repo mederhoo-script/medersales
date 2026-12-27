@@ -17,4 +17,5 @@ A salesperson or cashier can attach a product photo in the sale dialog. The serv
 - On Vercel, enable OIDC tokens for the project so the function receives the request-scoped `x-vercel-oidc-token` header. Alternatively, set `AI_GATEWAY_API_KEY` in the server environment.
 - For local development, set `AI_GATEWAY_API_KEY` or `VERCEL_OIDC_TOKEN` in the local server environment.
 - Product photos sent for recognition are processed by Vercel AI Gateway. The recognition endpoint does not persist the uploaded image; a product image is uploaded to the store's product-image bucket only when the user saves the product.
+- Usage is recorded in an internal audit table. Each user is limited to 10 image requests per minute and 100 per day per store; requests are counted even when the model fails.
 - AI output is a suggestion, never a trusted instruction. Prices, quantities, stock movements, and sales remain under the normal MederSales validation and confirmation flows.
