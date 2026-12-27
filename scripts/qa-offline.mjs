@@ -308,6 +308,7 @@ try {
   const seenOperations = new Map();
   const expenseOperations = new Map();
   let invitationRequest = null;
+  let workerAccountRequest = null;
   let roleChangeRequest = null;
   let suspendMemberRequest = null;
   let productCreateRequest = null;
@@ -341,6 +342,11 @@ try {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ Key: url.pathname.split("/object/")[1] }) });
     }
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
+  });
+
+  await page.route("**/functions/v1/create-worker-account", async (route) => {
+    workerAccountRequest = route.request().postDataJSON();
+    return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,worker:{id:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",name:"Worker QA",email:"worker-qa@medersales.test",role:"manager"},temporaryPassword:"QaTemporary@12345",mustChangePasswordOnFirstLogin:true})});
   });
 
   await page.route("**/rest/v1/**", async (route) => {
@@ -583,13 +589,22 @@ try {
   const roleOptions = await page.locator(".team-invite-form select option").evaluateAll((options) => options.map((option) => option.value));
   for (const role of ["admin", "manager", "sales_manager", "salesperson", "inventory_manager", "cashier", "viewer"]) assert.ok(roleOptions.includes(role), `Missing team role: ${role}`);
   await page.getByLabel("Team member email").fill("manager-qa@medersales.test");
-  await page.locator(".team-invite-form select").selectOption("manager");
+  await page.locator(".team-invite-form select").first().selectOption("manager");
   await page.getByRole("button", { name: "Create invitation link" }).click();
   await page.getByLabel("Share this secure invitation link").waitFor();
   const invitationLink = await page.getByLabel("Share this secure invitation link").inputValue();
   assert.match(invitationLink, /[?&]invite=[a-f0-9]{64}/);
   assert.equal(invitationRequest?.p_role, "manager");
   assert.equal(invitationRequest?.p_email, "manager-qa@medersales.test");
+  await page.getByLabel("Worker full name").fill("Worker QA");
+  await page.getByLabel("Worker email").fill("worker-qa@medersales.test");
+  await page.getByLabel("Worker role").selectOption("manager");
+  await page.getByRole("button", { name: "Create worker account" }).click();
+  await page.getByText("Temporary login password").waitFor();
+  assert.equal(workerAccountRequest?.name, "Worker QA");
+  assert.equal(workerAccountRequest?.email, "worker-qa@medersales.test");
+  assert.equal(workerAccountRequest?.role, "manager");
+  assert.equal(await page.locator(".temporary-password-box input").inputValue(), "QaTemporary@12345");
   await page.getByLabel("Role for cashier-qa@medersales.test").selectOption("manager");
   await page.getByText("Team member role updated.").waitFor();
   assert.equal(roleChangeRequest?.p_role, "manager");
