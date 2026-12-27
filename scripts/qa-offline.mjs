@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, webkit } from "playwright";
@@ -16,6 +17,38 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
   stdio: "ignore",
 });
 let browser;
+
+function verifyStaticAssets() {
+  const icons = [
+    ["public/icons/icon-192.png", 192, 192],
+    ["public/icons/icon-512.png", 512, 512],
+    ["public/icons/apple-touch-icon.png", 180, 180],
+  ];
+  for (const [path, width, height] of icons) {
+    const png = readFileSync(path);
+    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", `${path} must be a valid PNG.`);
+    assert.equal(png.readUInt32BE(16), width, `${path} must be ${width}px wide.`);
+    assert.equal(png.readUInt32BE(20), height, `${path} must be ${height}px high.`);
+  }
+  const svg = readFileSync("public/icon.svg", "utf8");
+  assert.match(svg, /<svg[^>]*viewBox="0 0 512 512"/, "The vector app icon must have a 512px viewBox.");
+  assert.match(svg, /<rect/, "The vector app icon must contain visible artwork.");
+}
+
+async function verifySecurityHeaders() {
+  const response = await fetch(baseUrl);
+  assert.equal(response.status, 200);
+  const expected = {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  };
+  for (const [name, value] of Object.entries(expected)) {
+    assert.equal(response.headers.get(name), value, `Missing or incorrect ${name} security header.`);
+  }
+  assert.match(response.headers.get("strict-transport-security") || "", /max-age=63072000/);
+  assert.match(response.headers.get("permissions-policy") || "", /camera=\\(self\\)/);
+}
 
 async function waitForServer() {
   for (let i = 0; i < 60; i += 1) {
@@ -64,6 +97,8 @@ async function openMobileTab(page, tab) {
 
 try {
   await waitForServer();
+  verifyStaticAssets();
+  await verifySecurityHeaders();
   const browserName = process.env.QA_BROWSER || "chromium";
   if (!["chromium", "webkit"].includes(browserName)) throw new Error(`Unsupported QA_BROWSER: ${browserName}`);
   const browserType = browserName === "webkit" ? webkit : chromium;
