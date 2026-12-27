@@ -1133,6 +1133,8 @@ try {
   await firstLoginPage.getByLabel("Confirm new password",{exact:true}).fill("NewStrongPassword!2026");
   await firstLoginPage.getByRole("button",{name:"Change password and continue"}).click();
   await firstLoginPage.getByRole("heading",{name:"Secure your worker account."}).waitFor({state:"detached"});
+  const refreshedPasswordFlag=await firstLoginPage.evaluate(storageKey=>JSON.parse(localStorage.getItem(storageKey)||"null")?.user?.app_metadata?.must_change_password,`sb-${projectRef}-auth-token`);
+  assert.equal(refreshedPasswordFlag,false,"A successful first-login change must refresh the signed-in user claim.");
   assert.equal(completePasswordRequest?.currentPassword,"QaTemporary@12345");
   assert.equal(completePasswordRequest?.newPassword,"NewStrongPassword!2026");
   await firstLoginContext.close();
