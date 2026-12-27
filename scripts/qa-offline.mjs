@@ -47,7 +47,7 @@ async function verifySecurityHeaders() {
     assert.equal(response.headers.get(name), value, `Missing or incorrect ${name} security header.`);
   }
   assert.match(response.headers.get("strict-transport-security") || "", /max-age=63072000/);
-  assert.match(response.headers.get("permissions-policy") || "", /camera=\\(self\\)/);
+  assert.match(response.headers.get("permissions-policy") || "", /camera=\(self\)/);
 }
 
 async function waitForServer() {
